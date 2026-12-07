@@ -29,17 +29,17 @@ Agri Buddy is a mobile marketplace for Filipino farmers, buyers, suppliers, and 
 
 Build **AgriBuddy.apk** locally and install it on Android 8.0 or later. The website’s Android download links to the previous pilot. With Android platform tools and a USB-connected test device, run `adb install -r AgriBuddy.apk`. Android may ask you to allow installation from the app that opened the APK.
 
-In **Market → Retail Place**, look for tingi items by product, stall, or pickup point. The sample Ube jam listing shows ₱120 per jar, 12 jars in stock, and the pickup counter in Quezon City. Use **Chat / Tawad** to arrange a purchase. Farmers and sellers can choose **Post retail item**, enter the stall, pickup point, stock and unit price, then review and publish. [Open Retail Place](https://phil-agribuddy.web.app/app/#retail)
+In **Market → Retail Place**, look for tingi items by product, stall, or pickup point. Use **Chat / Tawad** to arrange a purchase. Farmers and sellers can choose **Post retail item**, enter the stall, pickup point, stock and unit price, then review and publish. [Open Retail Place](https://phil-agribuddy.web.app/app/#retail)
 
 On the **Details** step of any post, choose **Add photo** and pick a JPEG, PNG or WebP. You can replace or remove it before publishing. Agri Buddy shares one JPEG per listing, up to 640 pixels on its longest side and 48 KiB. On a market or retail listing, tap **View photo** to download it. In device-only practice, photos stay on that device.
 
-**Kanino mo ibebenta?** is a 60-second ad recorded in the working app. Watch a grower post 80 kg of dry palay with a photo, check a dated PSA price, and arrange pickup with a buyer in Tawaran. The player includes portrait and landscape cuts, Filipino captions, English subtitles and a written summary. The APK streams the selected cut on demand. [Watch the app demo](https://phil-agribuddy.web.app/app/#film)
+**Make a deal on Agri Buddy** is a 30-second market walkthrough available from the app and the landing page. Portrait and landscape cuts include English narration and captions. The video was recorded with two registered accounts on the local Firebase emulator. [Watch the app demo](https://phil-agribuddy.web.app/app/#film)
 
-Choose **Sign in → Register** in the shared market to keep access to your listings and private chats across phones. Enter a display name, municipality, role, email and password, then open the verification link in your email. **Forgot password?** sends a recovery link. A guest who registers keeps the same market identity. Use the role pill at the top to choose Farmer, Transporter, Buyer, Seller, or Investor. **Profile & market connection** sets the name and municipality other members see. **My listings** lets you mark an offer unavailable or make it available again.
+Choose **Sign in → Register** to post, message members, and negotiate deals across devices. Enter a display name, municipality, role, email and password, then open the verification link in your email. **Forgot password?** sends a recovery link. A guest who registers keeps the same market identity. Use the role pill at the top to choose Farmer, Transporter, Buyer, Seller, or Investor. **Profile & market connection** sets the name and municipality other members see. **My listings** lets you mark an offer unavailable or make it available again.
 
 To try a real exchange, use the APK on one device and a separate browser profile or another phone for the buyer. Choose **Shared Agri Buddy market** on both. Post a crop from the first device, open that listing on the second, and tap **Chat / Tawad**. Replies arrive in the seller’s **Chat** tab. Switching roles on one installation keeps the same account. Registered members can sign back in after clearing storage. A guest must register before clearing storage to retain access to their account.
 
-The example listings carry a **Sample** label in the shared market. Their chats are simulated. New member listings use Firestore and real messages. Loan listings support negotiation only.
+The shared market starts empty and displays listings published by registered members. In Tawaran, open **Deal terms** to send an offer with quantity, total price, and pickup, delivery, or other terms. The other member can accept or decline. The sender can withdraw a pending offer. An accepted deal keeps the agreed terms in the conversation. Members arrange payment and fulfillment directly.
 
 ### Check official prices
 
@@ -132,7 +132,7 @@ The APK is written to `android/app/build/outputs/apk/pilot/app-pilot.apk`. Gradl
 
 ## Edit the ad
 
-The Remotion compositions, app captures, narration and music are under `farmbook-ad/`. Run `npm ci` there, then `npm run studio` to preview. Use `npm run render` for the original ad or `npm run render:features` for both HD cuts of **Kanino mo ibebenta?**. You can also render each with `render:features:landscape` or `render:features:portrait`. From the workspace root, `node scripts/encode-feature-streams.mjs` uses FFmpeg to create the smaller 720p MP4s that the site serves. The HD masters, Filipino captions and English subtitles are attached to the [0.7.1 release](https://github.com/Gabmac222/phil-agribuddy/releases/tag/v0.7.1).
+The current market ad uses the `AgriBuddyLandscape` and `AgriBuddyPortrait` Remotion compositions in `farmbook-ad/`. The in-app media is bundled under `farmbook/assets/guide-media/`. Historical compositions remain available for the pitch. Run `npm ci` there, then `npm run studio` to preview. Use `npm run render` for the original ad or `npm run render:features` for both HD cuts of **Kanino mo ibebenta?**. You can also render each with `render:features:landscape` or `render:features:portrait`. From the workspace root, `node scripts/encode-feature-streams.mjs` uses FFmpeg to create the smaller 720p MP4s that the site serves. The HD masters, Filipino captions and English subtitles are attached to the [0.7.1 release](https://github.com/Gabmac222/phil-agribuddy/releases/tag/v0.7.1).
 
 ## Build the public site
 

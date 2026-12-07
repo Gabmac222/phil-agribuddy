@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const {people, listings: seed} = window.FarmbookData;
+  const roles = new Set(window.FarmbookData.roles);
   const prices = window.FarmbookPrices;
   const priceRows = () => prices.snapshot()?.observations || [];
   const $ = selector => document.querySelector(selector);
@@ -46,7 +46,7 @@
   const save = (key,value) => {try { localStorage.setItem("farmbook."+key,JSON.stringify(value)); } catch {toast("Storage is unavailable. Changes last for this visit.");}};
   const previousRole = load("role", null);
   let role = previousRole || "Farmer";
-  if (!Object.hasOwn(people,role)) role = "Farmer";
+  if (!roles.has(role)) role = "Farmer";
   let custom = load("listings",[]), saved = [], view = "market";
   if (!Array.isArray(custom)) custom = [];
   if (!Array.isArray(saved)) saved = [];
@@ -57,6 +57,7 @@
   let session = {mode:isShared() ? "connecting" : "local"};
   let sharedListings = [], sharedThreads = [];
   const registered = () => Boolean(session.account && !session.account.isAnonymous);
+  const sharedProfileReady = () => registered() && Boolean(session.account.profile);
   const localScope = () => isShared() ? connection+"."+(session.uid || "pending") : "";
   const scopedKey = key => localScope() ? key+"."+localScope() : key;
   let loadedUid = "", pendingRole = null;
@@ -70,7 +71,7 @@
       const legacyOwner=load(legacyKey,null);
       const ownsLegacy=session.account?.isAnonymous && (!legacyOwner || legacyOwner===session.uid);
       if (ownsLegacy && !legacyOwner) {
-        for (const memberRole of Object.keys(people)) {
+        for (const memberRole of roles) {
           for (const type of ["draft","chats"]) {
             const oldKey="flows."+type+"."+memberRole;
             const legacy=load(oldKey,null);
@@ -83,7 +84,7 @@
       if (!Array.isArray(saved)) saved=[];
       personal=load(scopedKey("profile"),ownsLegacy ? load("profile",{}) : {});
       role=pendingRole || load(scopedKey("role"),ownsLegacy ? previousRole : null) || "Farmer";
-      if (!Object.hasOwn(people,role)) role="Farmer";
+      if (!roles.has(role)) role="Farmer";
       if (!personal || typeof personal!=="object") personal={};
       loadedUid=session.uid;
       save(scopedKey("role"),role);
@@ -92,14 +93,13 @@
     if (registered() && session.account.profile) {
       const accountProfile=session.account.profile;
       personal={name:accountProfile.name,place:accountProfile.place};
-      if (Object.hasOwn(people,accountProfile.role)) role=accountProfile.role;
+      if (roles.has(accountProfile.role)) role=accountProfile.role;
     }
   }
   if (!personal || typeof personal !== "object") personal = {};
   function profile() {
-    if (!isShared() && !personal.name) return people[role];
-    const name = personal.name || role + " " + (session.uid || "member").slice(-4);
-    return {name, place:personal.place || people[role].place, short:name.split(" ")[0],
+    const name = personal.name || "Guest";
+    return {name, place:personal.place || "", short:name.split(" ")[0],
       initials:name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()};
   }
   async function updateProfile(name,place) {
@@ -115,7 +115,7 @@
     } catch { toast("Enable device storage to change markets."); }
   }
   // A practice photo shares one storage write with its listing. Keep the bytes out of chats and feed records.
-  const listings = () => [...(isShared() ? sharedListings : custom.map(({localPhoto, ...record}) => record)),...seed];
+  const listings = () => isShared() ? sharedListings : custom.map(({localPhoto, ...record}) => record);
   function storePracticeListings(rows, requireStorage) {
     try {
       localStorage.setItem("farmbook.listings", JSON.stringify(rows));
@@ -184,6 +184,10 @@
       $("#main").innerHTML='<section class="empty"><h1>'+title+'</h1><p>Your post composer will open when your account is ready. For offline practice, choose This device only.</p><button class="outline" data-act="settings">Market connection</button></section>';
       return;
     }
+    if (isShared() && !sharedProfileReady()) {
+      $("#main").innerHTML='<section class="empty"><h1>Complete your account to post</h1><p>Enter your name and municipality so buyers and sellers know who they are dealing with.</p><button class="outline" data-act="account">Open account</button></section>';
+      return;
+    }
     if (["Buyer","Transporter","Investor"].includes(role)) window.FarmbookCrops.refresh();
     Flows.renderPost($("#main"));
   }
@@ -206,7 +210,7 @@
     else location.hash=next;
   }
   async function setRole(next) {
-    if (!Object.hasOwn(people,next)) return;
+    if (!roles.has(next)) return;
     if (registered()) {
       const {name,place}=profile();
       try { await backend.saveProfile({name,place,role:next}); }
@@ -222,6 +226,7 @@
     if (observer()) throw new Error("Switch roles to post a listing.");
     if (isShared()) {
       if (session.mode !== "online") throw new Error("Connection unavailable. Check the market connection and try again.");
+      if (!sharedProfileReady()) throw new Error("Complete your account before posting.");
       await backend.createListing(item, photoDataUrl);
     } else {
       if (photoDataUrl && !FarmbookListingPhotos.isValid(photoDataUrl)) throw new Error("Choose a new listing photo.");
@@ -242,7 +247,7 @@
       results();
       return;
     }
-    $("#main").innerHTML=switcher+'<section class="hero"><div class="hero-content"><p class="greeting">'+icon("sun",18)+' MAGANDANG ARAW, '+h(identity.short.toLocaleUpperCase())+'</p><h1>'+work.title+' <em>'+work.accent+'</em></h1><p class="hero-sub">'+work.description+'</p> '+(observer()?'<a class="hero-action" href="#guides">Open tutorials</a>':'<div class="workspace-actions"><button class="hero-action" data-act="role-post">'+icon("plus",19)+' '+work.primary+'</button><button class="hero-secondary" data-act="opportunities">'+work.browse+'</button></div>')+'</div><span class="hero-location">'+icon("pin",16)+h(identity.place)+', PH</span></section>'+
+    $("#main").innerHTML=switcher+'<section class="hero"><div class="hero-content"><p class="greeting">'+icon("sun",18)+' MAGANDANG ARAW, '+h(identity.short.toLocaleUpperCase())+'</p><h1>'+work.title+' <em>'+work.accent+'</em></h1><p class="hero-sub">'+work.description+'</p> '+(observer()?'<a class="hero-action" href="#guides">Open tutorials</a>':'<div class="workspace-actions"><button class="hero-action" data-act="role-post">'+icon("plus",19)+' '+work.primary+'</button><button class="hero-secondary" data-act="opportunities">'+work.browse+'</button></div>')+'</div>'+(identity.place?'<span class="hero-location">'+icon("pin",16)+h(identity.place)+', PH</span>':'')+'</section>'+
     '<div class="market-layout"><section class="feed" aria-labelledby="feed-title"><div class="section-heading"><div class="feed-title"><h2 id="feed-title">Market feed</h2><span id="feed-count" aria-live="polite"></span></div>'+filterButton+'</div><div class="chips" aria-label="Listing category">'+Object.entries(categoryIcons).map(([name,glyph])=>'<button data-cat="'+name+'" aria-pressed="'+(filters.category===name)+'">'+icon(glyph,17)+(name==="All"?"All listings":name)+'</button>').join("")+'</div>'+(filters.opportunities?'<button class="match-summary" data-act="reset">'+work.browse+' · Show all listings</button>':'')+'<div id="active-filters" class="active-filters" hidden></div><div id="cards"></div><button class="market-connection" data-act="settings">Market connection · <span id="market-connection">'+stateLabel()+'</span></button></section>'+sidebar()+'</div>';
     results();
     refreshMarketPrices();
@@ -264,7 +269,7 @@
   function sidebar() {
     return '<aside class="side"><section class="panel watch">'+watchContent()+'</section>'+
     '<section class="panel notice"><div class="notice-label">'+icon("shield",17)+' GOVERNMENT ADVISORY</div><h2>El Niño outlook</h2><p>Check the PAGASA outlook before planning your next planting.</p><button data-act="weather">Read advisory '+icon("next",16)+'</button></section>'+
-    '<button type="button" class="panel feature-film-link" data-act="film" aria-haspopup="dialog"><img src="assets/features-portrait.webp" alt="" width="55" height="62" loading="lazy"><span><strong>Kanino mo ibebenta?</strong><small>Watch the app demo · 1 min</small></span><span class="film-play" aria-hidden="true">▶</span></button></aside>';
+    '<button type="button" class="panel feature-film-link" data-act="film" aria-haspopup="dialog"><img src="assets/guide-media/agribuddy-portrait.webp" alt="" width="55" height="62" loading="lazy"><span><strong>Make a deal on Agri Buddy</strong><small>Watch the app demo · 30 sec</small></span><span class="film-play" aria-hidden="true">▶</span></button></aside>';
   }
   function score(item) {
     const real=Boolean(item.ownerUid || custom.some(x=>x.id===item.id));
@@ -315,6 +320,11 @@
     summary.innerHTML = labels.length
       ? '<span>Filtered by '+h(labels.join(" · "))+'</span><button class="outline" data-act="reset">Clear filters</button>'
       : '';
+    const hasListings = listings().some(item => view==="retail" ? item.retail && !item.closed : !item.retail && !item.closed);
+    if (!hasListings && !labels.length && !filters.query && !filters.mine && !filters.saved) {
+      $("#cards").innerHTML='<div class="empty"><h3>No listings yet</h3><p>New member listings will appear here.</p></div>';
+      return;
+    }
     $("#cards").innerHTML=list.length?list.map(card).join(""):'<div class="empty">'+icon("search",31)+'<h3>No matching listings</h3><p>Try changing your search or filters.</p>'+(labels.length?'':'<button class="outline" data-act="reset">Clear filters</button>')+'</div>';
   }
   function comparison(item, result) {
@@ -350,10 +360,9 @@
     const kindLabel=item.retail ? "Tingi · Retail" : item.role==="Transporter" && item.kind==="Buying" ? "Buying · Transporter" : item.kind;
     const buddyTools = '<div class="buddy-actions">' +
       ((item.ownerUid || item.role==="Farmer") ? '<button class="buddy-link" data-buddy-review="'+h(item.id)+'">★ '+(item.role==="Farmer"?"Farmer ratings":"Member ratings")+'</button>' : '') +
-      (item.retail && !item.closed && !isMine(item) && !observer() ? '<button class="outline" data-buddy-add="'+h(item.id)+'">Add to basket</button>' : '') +
+      (item.retail && item.ownerUid && !item.closed && !isMine(item) && !observer() ? '<button class="outline" data-buddy-add="'+h(item.id)+'">Add to basket</button>' : '') +
       '</div>' + AgriBuddy.video(item.video, "Watch listing video");
-    const sample=!item.ownerUid && (isShared() || (item.retail && seed.some(row=>row.id===item.id)));
-    return '<article class="listing'+(item.retail?' retail-card':'')+'"><div class="listing-photo '+h(item.category.toLowerCase())+'">'+photo+'<span class="kind '+(item.kind==="Selling" || item.kind==="For rent"?"offer":"request")+'">'+icon(kindIcon,14)+h(kindLabel)+'</span><button class="save" data-save="'+h(item.id)+'" aria-label="'+(isSaved?'Unsave ':'Save ')+h(item.title)+'" aria-pressed="'+isSaved+'">'+icon("bookmark",18)+'</button></div><div class="listing-body"><div class="item-meta">'+icon("pin",14)+h(item.place)+'<span>·</span>'+h(item.person)+(sample?'<span>· Sample</span>':'')+(reference.status!=="inapplicable"?'<span>·</span><b>'+h(item.quantity)+'</b>':'')+'</div><div class="item-heading"><h3>'+h(item.title)+'</h3><strong>'+(item.kind==="Buying"?'<span class="budget-label">Budget </span>':'')+money(item.price)+'<small> / '+h(item.unit)+'</small></strong></div>'+retailInfo+routeInfo+detail+buddyTools+'<div class="item-bottom">'+(item.retail?'<span class="neutral-meta">'+icon("stock",14)+h(item.quantity)+(item.closed?' listed':' in stock')+'</span>':comparison(item,reference))+(observer()?'':'<button class="chat-btn" data-chat="'+h(item.id)+'">'+icon("chat",16)+(item.ownerUid && item.ownerUid===session.uid?" View chats":" Chat / Tawad")+'</button>')+'</div>'+(observer()?'':manage)+'</div></article>';
+    return '<article class="listing'+(item.retail?' retail-card':'')+'"><div class="listing-photo '+h(item.category.toLowerCase())+'">'+photo+'<span class="kind '+(item.kind==="Selling" || item.kind==="For rent"?"offer":"request")+'">'+icon(kindIcon,14)+h(kindLabel)+'</span><button class="save" data-save="'+h(item.id)+'" aria-label="'+(isSaved?'Unsave ':'Save ')+h(item.title)+'" aria-pressed="'+isSaved+'">'+icon("bookmark",18)+'</button></div><div class="listing-body"><div class="item-meta">'+icon("pin",14)+h(item.place)+'<span>·</span>'+h(item.person)+(reference.status!=="inapplicable"?'<span>·</span><b>'+h(item.quantity)+'</b>':'')+'</div><div class="item-heading"><h3>'+h(item.title)+'</h3><strong>'+(item.kind==="Buying"?'<span class="budget-label">Budget </span>':'')+money(item.price)+'<small> / '+h(item.unit)+'</small></strong></div>'+retailInfo+routeInfo+detail+buddyTools+'<div class="item-bottom">'+(item.retail?'<span class="neutral-meta">'+icon("stock",14)+h(item.quantity)+(item.closed?' listed':' in stock')+'</span>':comparison(item,reference))+(!item.ownerUid || observer()?'':'<button class="chat-btn" data-chat="'+h(item.id)+'">'+icon("chat",16)+(item.ownerUid && item.ownerUid===session.uid?" View chats":" Chat / Tawad")+'</button>')+'</div>'+(observer()?'':manage)+'</div></article>';
   }
   const dialog=$("#market-dialog");
   function modal(title,body) {
@@ -529,7 +538,7 @@
     }
     const action=btn.dataset.act;
     if (!observer() && (action==="retail-post" || action==="role-post")) {
-      if (isShared() && !session.uid) { go("post"); return; }
+      if (isShared() && !sharedProfileReady()) { go("post"); return; }
       Flows.startPost(action==="retail-post" ? "retailSale" : workspaces[role].intent);
     }
     if (action==="opportunities") {
@@ -540,6 +549,7 @@
     if (action==="prices") priceInfo();
     if (action==="filter") filterDialog();
     if (action==="reset") reset();
+    if (action==="account") openAccount(registered() ? "account" : "signin");
     if (action==="settings") Flows.openSettings();
     if (action==="weather") Flows.openAdvisory("weather");
   });
@@ -563,7 +573,7 @@
     hasGuestWork:()=>sharedThreads.length>0 || sharedListings.some(x=>x.ownerUid===session.uid),
     openSettings:()=>Flows.openSettings(),toast});
   Flows.init({openAccount,localScope,role:()=>role,setRole,profile,updateProfile,connection,changeConnection,stateLabel,
-    isShared,observer,backend,myListings,sharedThreads:()=>sharedThreads,session:()=>session,listings,addListing,go,icon,toast});
+    isShared,observer,registered,backend,myListings,sharedThreads:()=>sharedThreads,session:()=>session,listings,addListing,go,icon,toast});
   AgriBuddy.init({escape:h, money, profile, observer, shared:isShared, session:()=>session, backend,
     load:(key,fallback)=>load(scopedKey(key),fallback),
     save:(key,value)=>localStorage.setItem("farmbook."+scopedKey(key),JSON.stringify(value)),
@@ -613,7 +623,7 @@
       session=next; restoreMemberState(); header(); refreshNetwork(); FarmbookAccounts.sync();
       AgriBuddy.updateBasket();
       if (view==="community" && previousSession.mode!==session.mode) AgriBuddy.community();
-      if (view==="post" && (oldRole!==role || previousSession.uid!==session.uid || (!session.uid && previousSession.mode!==session.mode))) showPost();
+      if (view==="post" && (oldRole!==role || oldName!==personal.name || oldPlace!==personal.place || previousSession.account?.isAnonymous!==session.account?.isAnonymous || Boolean(previousSession.account?.profile)!==Boolean(session.account?.profile) || previousSession.uid!==session.uid || (!session.uid && previousSession.mode!==session.mode))) showPost();
       if (previousSession.uid!==session.uid || oldRole!==role || oldName!==personal.name || oldPlace!==personal.place) {
         if (inMarket()) market();
 

@@ -49,7 +49,7 @@ if (pages) {
   const app=base+"/app/";
   await writeFile(join(out,"app/index.html"),'<!doctype html><html lang="en"><meta charset="utf-8"><title>Open Agri Buddy</title><meta http-equiv="refresh" content="0;url='+app+'"><script>location.replace("'+app+'"+location.search+location.hash)</script><p><a href="'+app+'">Open the Agri Buddy market</a></p></html>');
 } else {
-  for (const file of ["index.html","app.js","flows.js","listing-photos.js","backend-config.js","backend.js","firebase-shared.js","market-data.js","price-snapshot.js","prices.js","farmbook.css","flows.css","crop-catalog.js","trade-guide.js","trade-snapshot.js","accounts.css","accounts.js","film.css","film.js","buddy.css","buddy-media.js","buddy.js"]) {
+  for (const file of ["index.html","app.js","flows.js","listing-photos.js","backend-config.js","backend.js","firebase-shared.js","market-data.js","price-snapshot.js","prices.js","farmbook.css","flows.css","crop-catalog.js","trade-guide.js","trade-snapshot.js","accounts.css","accounts.js","film.css","film.js","buddy.css","buddy-media.js","buddy-deals.js","buddy.js"]) {
     await copy("farmbook/"+file,"app/"+file);
   }
 }

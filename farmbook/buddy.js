@@ -8,7 +8,7 @@
   const stopFeed = () => { feedStop?.(); feedStop = undefined; };
   const stopDialog = () => { dialogStop?.(); dialogStop = undefined; };
   const profileName = () => api.profile().name.trim().slice(0, 60);
-  const writable = () => !api.observer() && (!api.shared() || api.session().mode === 'online');
+  const writable = () => !api.observer() && (!api.shared() || (api.session().mode === 'online' && api.session().account?.isAnonymous === false));
   const scope = key => 'buddy.' + key;
   const read = (key, fallback) => api.load(scope(key), fallback);
   const write = (key, value) => api.save(scope(key), value);
@@ -52,7 +52,7 @@
         form.reset();
         if (!api.shared()) display(read('posts', []));
       });
-    } else if (!api.observer()) composer.innerHTML = '<p>Connect to the shared market to post updates.</p>';
+    } else if (!api.observer()) composer.innerHTML = '<p>Sign in with your market account to share updates.</p>';
     function display(rows) {
       host.innerHTML = rows.length ? rows.map(post => `<article class="buddy-panel"><h2>${h(post.name)}</h2>
         <small>${post.time ? new Date(post.time).toLocaleDateString('en-PH') : ''}</small>
@@ -115,10 +115,10 @@
     const shared = Boolean(item.ownerUid);
     const uid = shared ? api.session().uid : 'device';
     const key = 'reviews.' + item.person;
-    const thread = api.threads().find(row => row.ownerUid === item.ownerUid && row.buyerUid === uid);
+    const thread = api.threads().find(row => row.ownerUid === item.ownerUid && row.buyerUid === uid && row.deal?.status === 'accepted');
     const canRate = writable() && !api.isMine(item) && (shared ? thread && api.session().account?.isAnonymous === false : !api.shared());
     api.modal(item.role === 'Farmer' ? 'Farmer ratings' : 'Member ratings', `<div class="buddy-panel"><h3>${h(item.person)}</h3><p data-buddy-rating aria-live="polite">Loading ratings…</p>
-      <small>${shared ? 'Members with an existing chat can rate this member. One review per account.' : 'Practice ratings are stored on this device.'}</small>
+      <small>${shared ? 'Buyers can rate a member after both parties agree to a deal. One review per account.' : 'Practice ratings are stored on this device.'}</small>
       ${canRate ? `<form class="buddy-form"><label>Your rating<select required name="stars">${[5,4,3,2,1].map(n => `<option value="${n}">${n} / 5</option>`).join('')}</select></label>
       <label>Review (optional)<textarea rows="2" maxlength="500" name="body"></textarea></label><button type="submit" class="fb-primary">Save rating</button></form>` : ''}
       <div data-buddy-reviews></div></div>`);
@@ -204,15 +204,15 @@
   function guides() {
     const lessons = [
       ['sell','Post a listing','Tap Post and choose a listing type. Enter the price, stock, and pickup city. Review and publish.'],
-      ['shop','Shop and arrange pickup','Open Retail Place and add an item to your basket. Set a quantity and message the seller to arrange pickup.'],
-      ['share','Share a farm video','Open Community, write an update, and paste a supported video link. Share the post. You can also send a video link in Chat.']
+      ['shop','Make a deal','Open a listing and message its owner. In Deal terms, send a quantity, total price, and pickup or delivery details. Both accounts see the agreed terms when the offer is accepted.'],
+      ['share','Share a farm update','Open Community and write an update. You can include a YouTube, Vimeo, or direct video link. Tap Share update.']
     ];
     main().innerHTML = `<section class="buddy-screen">${header('How to use Agri Buddy','Follow the steps or play each GIF walkthrough.')}
       <div class="buddy-tutorials">${lessons.map(([id,title,copy]) =>
         `<article class="buddy-panel"><h2>${title}</h2><p>${copy}</p><details data-tutorial="${id}"><summary>Play GIF</summary></details></article>`).join('')}</div>
       <article class="buddy-panel"><h2>Member ranks</h2><p>Seedling is the starting rank. Community Grower requires 3 ratings and an average of 4.0 or higher. Harvest Leader requires 10 ratings and an average of 4.5 or higher.</p></article>
       <article class="buddy-panel"><h2>Free to use</h2><p>Agri Buddy charges no fees for accounts, listings, chats, or any other app feature.</p></article>
-      <button class="outline" data-act="film">Watch the original app demo</button></section>`;
+      <button class="outline" data-act="film">Watch the market demo</button></section>`;
     main().querySelectorAll('[data-tutorial]').forEach(panel => panel.ontoggle = () => {
       panel.querySelector('img')?.remove();
       if (!panel.open) return;

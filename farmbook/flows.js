@@ -182,7 +182,6 @@
     hogs: {label:'Sell livestock', hint:'Magbenta ng alagang hayop', symbol:'livestock', kind:'Selling', category:'Livestock', title:'Baboy', price:180, unit:'kg', qty:'3 heads'}
   };
   const intents = {Farmer:['needHauling','cropSale','retailSale','needInputs','rent','borrow','hogs'], Transporter:['hauling','cropBuy'], Buyer:['cropBuy','rent'], Investor:['lend','cropBuy'], Seller:['inputs','retailSale','rentOut','cropSale','hogs']};
-  const {people: profiles} = window.FarmbookData;
   function makeDraft(key) {
     const p = presets[key];
     return {key, title:p.title, price:String(p.price), unit:p.unit, qty:p.qty, detail:p.detail || '', place:key === 'cropBuy' ? '' : api.profile().place, step:2};
@@ -390,10 +389,9 @@
     if (publish) publish.onclick = async () => {
       if (publish.disabled) return;
       publish.disabled = back.disabled = true;
-      const picture = window.FarmbookData.listings.find(item => item.title.toLowerCase() === draft.title.toLowerCase())?.image || '';
       draft.id ||= 'post-' + (crypto.randomUUID?.() || Date.now());
       write(storageKey, draft);
-      const item = {id:draft.id, role:api.role(), kind:p.kind, category:p.category, title:draft.title, price:Number(draft.price), unit:draft.unit, quantity, person:api.profile().name, place:draft.place, image:picture, detail};
+      const item = {id:draft.id, role:api.role(), kind:p.kind, category:p.category, title:draft.title, price:Number(draft.price), unit:draft.unit, quantity, person:api.profile().name, place:draft.place, image:'', detail};
       if (draft.video) item.video = draft.video;
       if (isLogistics) item.destination = draft.destination;
       if (isRetail) item.retail = {shop:draft.shop, pickup:draft.pickup};
@@ -417,37 +415,6 @@
 
   const shortTime = date => new Date(date).toLocaleTimeString('en-PH', {hour:'numeric',minute:'2-digit'});
   const initials = name => String(name).trim().split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
-  const chatKey = () => roleStorageKey('chats');
-  function counterparty(item) {
-    if (api.isShared() || item.person !== profiles[api.role()].name) return {name:item.person, place:item.place};
-    const otherRole = item.category === 'Capital' ? (api.role() === 'Investor' ? 'Farmer' : 'Investor') :
-      item.kind === 'Looking for' ? 'Seller' : (['Buyer','Transporter'].includes(api.role()) ? 'Farmer' : 'Buyer');
-    return {name:profiles[otherRole].name, place:profiles[otherRole].place};
-  }
-  function makeThread(item) {
-    const person = counterparty(item);
-    let greeting = 'Kumusta po! Ano ang gusto ninyong malaman tungkol sa listing?';
-    if (person.name !== item.person) greeting = 'Kumusta! Nakita ko po ang listing ninyo. Puwede nating pag-usapan?';
-    else if (item.kind === 'Buying') greeting = 'Kumusta! May supply po ba kayo? Sabihin ninyo ang available na quantity.';
-    else if (item.category === 'Capital') greeting = 'Kumusta po! Puwede nating pag-usapan ang halaga at terms ng puhunan.';
-    return {id:item.id, name:person.name, place:person.place, listing:item, messages:[{side:'them', text:greeting, time:Date.now()}]};
-  }
-  function threads() {
-    const saved = read(chatKey(), null);
-    if (Array.isArray(saved)) return saved;
-    const all = api.listings().filter(item=>!item.ownerUid);
-    const preferred = {Farmer:'Buying',Transporter:'Selling',Buyer:'Selling',Investor:'Looking for',Seller:'Looking for'}[api.role()];
-    const candidate = all.find(i => i.person !== profiles[api.role()].name && i.kind === preferred &&
-      (api.role() !== 'Investor' || i.category === 'Capital') && (api.role() !== 'Seller' || i.category === 'Equipment')) ||
-      all.find(i => i.person !== profiles[api.role()].name);
-    const initial = candidate ? [makeThread(candidate)] : [];
-    write(chatKey(), initial);
-    return initial;
-  }
-  function saveThread(thread) {
-    const all = threads().filter(t => t.id !== thread.id);
-    write(chatKey(), [thread,...all]);
-  }
   function renderChat(container) {
     if (api.isShared()) {
       const rows = api.sharedThreads().slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
@@ -455,7 +422,9 @@
       const intro=state.mode==='online'?'Your private conversations about shared listings.':api.stateLabel();
       container.innerHTML=`<section class="fb-screen" data-fb-inbox><header class="fb-page-head"><h1>Tawaran</h1><p>${escape(intro)}</p></header><div class="fb-panel fb-inbox"><div class="fb-inbox-head"><h2>Conversations</h2><span class="fb-count">${rows.length}</span></div>${rows.map((row,i)=>{
         const name = row.ownerUid===state.uid ? row.buyerName : row.ownerName;
-        return `<button class="fb-thread" type="button" data-live-thread="${i}"><span class="fb-avatar">${escape(initials(name))}</span><span class="fb-thread-info"><strong>${escape(name)}</strong><b>${escape(row.title)}</b></span>${icon('chevron',18)}</button>`;
+        const status = row.deal?.status === 'pending' ? (row.deal.by === state.uid ? 'Awaiting response' : 'New offer for you') :
+          ({accepted:'Deal agreed',declined:'Offer declined',withdrawn:'Offer withdrawn'})[row.deal?.status];
+        return `<button class="fb-thread" type="button" data-live-thread="${i}"><span class="fb-avatar">${escape(initials(name))}</span><span class="fb-thread-info"><strong>${escape(name)}</strong><b>${escape(row.title)}</b>${status ? `<small>${status}</small>` : ''}</span>${icon('chevron',18)}</button>`;
       }).join('') || '<p>No shared conversations yet. Open a member’s listing to start a chat.</p>'}<button class="fb-secondary" data-market>Browse market</button></div></section>`;
       container.querySelector('[data-market]').onclick=()=>api.go('market');
       container.querySelectorAll('[data-live-thread]').forEach(btn=>btn.onclick=()=>{
@@ -465,22 +434,7 @@
       });
       return;
     }
-    const chats = threads();
-    container.innerHTML = `<section class="fb-screen" data-fb-inbox><header class="fb-page-head"><h1>Tawaran</h1><p>Your market conversations as ${escape(profiles[api.role()].name)}.</p></header><div class="fb-panel fb-inbox"><div class="fb-inbox-head"><h2>Conversations</h2><span class="fb-count">${chats.length}</span></div>${chats.length ? chats.map((t,index) => {
-      const recent = t.messages[t.messages.length-1];
-      return `<button class="fb-thread" type="button" data-thread="${index}"><span class="fb-avatar">${escape(initials(t.name))}</span><span class="fb-thread-info"><strong>${escape(t.name)}</strong><b>${escape(t.listing.title)}</b><small>${recent.side === 'me' ? 'You · ' : ''}${escape(recent.text)}</small></span><span class="fb-thread-time">${escape(shortTime(recent.time))}</span></button>`;
-    }).join('') : '<p>No conversations yet. Choose a listing to start chatting.</p>'}<button type="button" class="fb-secondary" data-market>Browse market</button></div></section>`;
-    container.querySelector('[data-market]').onclick = () => api.go('market');
-    container.querySelectorAll('[data-thread]').forEach(button => button.onclick = () => openChat(chats[Number(button.dataset.thread)].listing));
-  }
-  function replyTo(message, item) {
-    if (message === 'Deal') return 'Salamat po! Kumpirmahin natin ang mga detalye dito.';
-    if (message === 'May supply ako') return 'Ilang unit po ang available, at kailan puwedeng kunin?';
-    if (message === 'Pwede bawasan?') return 'Magkano po ang gusto ninyong ialok?';
-    if (message === 'Schedule Pickup') return 'Anong araw at oras po ang gusto ninyo para sa pickup?';
-    if (message === 'Discuss terms') return 'Ilang buwan po ang kailangan ninyo para sa hulog?';
-    if (message.startsWith('Offer ₱')) return 'Salamat sa offer. Pag-usapan natin ang halaga at quantity.';
-    return item.category === 'Capital' ? 'Salamat po sa mensahe. Aling loan terms ang gusto ninyong pag-usapan?' : 'Salamat po sa mensahe. Puwede nating pag-usapan ang presyo at dami.';
+    container.innerHTML = '<section class="fb-screen"><header class="fb-page-head"><h1>Tawaran</h1><p>Choose the shared market to message members.</p></header><button type="button" class="fb-secondary" data-act="settings">Market connection</button></section>';
   }
   function listedTotal(item) {
     if (item.retail || item.category === 'Capital' || !Number.isFinite(item.price) || item.price <= 0) return null;
@@ -499,10 +453,7 @@
     const total = listedTotal(item);
     const price = money(item.price) + ' / ' + item.unit;
     const capital = item.category === 'Capital';
-    const demos = !item.ownerUid && read(chatKey(), []);
-    const existingDemo = Array.isArray(demos) && demos.find(t => t.id === item.id);
-    const demoAuthor = !item.ownerUid && (existingDemo?.name || counterparty(item).name) !== item.person;
-    const canAsk = !ownListing && !demoAuthor && !item.closed;
+    const canAsk = Boolean(item.ownerUid) && !ownListing && !item.closed;
     const source = result?.source === 'model' ? 'AI-selected questions' : 'Suggested questions';
     const questionButtons = questions.map((question, index) => `<button class="fb-guide-question" type="button" data-guide-question="${index}"><span>${escape(question)}</span>${icon('chevron',18)}</button>`).join('');
     const facts = `<div class="fb-guide-listing"><p>${escape(item.kind)} · ${escape(item.place)}</p><h3>${escape(item.title)}</h3><p>${escape(item.person)}</p></div>
@@ -512,10 +463,10 @@
       ${item.retail ? `<p class="fb-guide-note"><b>${escape(item.retail.shop)}</b> · Pickup · ${escape(item.retail.pickup)}</p>` : ''}
       ${capital && item.detail ? `<p class="fb-guide-note">${escape(item.detail)}</p>` : ''}`;
     const questionSection = canAsk && questions.length
-      ? `<section class="fb-guide-questions"><h3>${source}</h3><p>Choose one to edit in ${item.ownerUid ? 'Tawaran' : 'a demo chat'}.</p>${questionButtons}</section>`
+      ? `<section class="fb-guide-questions"><h3>${source}</h3><p>Choose one to edit in Tawaran.</p>${questionButtons}</section>`
       : '';
     const el = openDialog('Tulong sa deal', facts + questionSection +
-      (ownListing || demoAuthor ? `<p class="fb-guide-note">${ownListing ? 'Your listing.' : 'Practice listing for this role.'} Open Tawaran for conversations.</p><button type="button" class="fb-secondary" data-guide-inbox>Open Tawaran</button>` : ''), 'fb-guide-dialog');
+      (ownListing ? `<p class="fb-guide-note">Your listing. Open Tawaran for conversations.</p><button type="button" class="fb-secondary" data-guide-inbox>Open Tawaran</button>` : ''), 'fb-guide-dialog');
     el.querySelector('[data-guide-inbox]')?.addEventListener('click', () => { el.close(); api.go('chat'); });
     const buttons = el.querySelectorAll('[data-guide-question]');
     for (const button of buttons) button.onclick = async () => {
@@ -534,7 +485,8 @@
   }
   async function openChat(item, draft = '', origin = null) {
     if (api.observer()) return;
-    if (!item.ownerUid) { openConversation(item,null,draft); return; }
+    if (!item.ownerUid) return;
+    if (!api.registered() || !api.session().account?.profile) { api.openAccount(api.registered() ? 'account' : 'signin'); return; }
     const uid = api.session().uid;
     if (item.ownerUid===uid) { api.go('chat'); return; }
     if (api.session().mode!=='online') { api.toast('Reconnect to open this conversation.'); return; }
@@ -546,26 +498,27 @@
   }
   function openConversation(item,shared,draft = '') {
     const mine=api.session().uid;
-    const thread=shared ? {name:shared.ownerUid===mine?shared.buyerName:shared.ownerName,place:'Private conversation',messages:[]} :
-      threads().find(t=>t.id===item.id) || makeThread(item);
-    if(!shared) saveThread(thread);
-    let unsubscribe;
+    const thread = {name:shared.ownerUid===mine ? shared.buyerName : shared.ownerName, place:'Private conversation'};
+    let unsubscribe, stopDeal;
 
     const offer = 'Offer ' + money(item.price) + (item.unit ? '/' + item.unit : '');
     const requestingSupply = ['Buying','Looking for'].includes(item.kind) && item.category !== 'Capital';
-    const responding = shared ? shared.ownerUid !== mine : item.person !== api.profile().name;
-    const chips = [requestingSupply && responding ? 'May supply ako' : 'Deal','Pwede bawasan?',item.category === 'Capital' ? 'Discuss terms' : 'Schedule Pickup'];
+    const responding = shared.ownerUid !== mine;
+    const chips = [requestingSupply && responding ? 'May supply ako' : 'Available pa?','Pwede bawasan?',item.category === 'Capital' ? 'Discuss terms' : 'Schedule Pickup'];
     if(Number.isFinite(item.price)) chips.push(offer);
-    const el = openDialog(thread.name, `<p class="fb-chat-place">${icon('pin',16)}${escape(thread.place)}<span>${shared?'Shared market':'Demo chat'}</span></p>
+    const el = openDialog(thread.name, `<p class="fb-chat-place">${icon('pin',16)}${escape(thread.place)}<span>Shared market</span></p>
       <div class="fb-chat-listing"><span class="fb-tile">${icon(presetsForCategory(item.category))}</span><div><small>${item.retail ? 'Retail Place' : escape(item.kind)}</small><strong>${escape(item.title)}</strong></div><b>${Number.isFinite(item.price)?money(item.price):''}<small>${item.unit ? '/'+escape(item.unit):''}</small></b></div>
       <details class="fb-listing-detail"><summary>Listing details ${item.quantity?'· '+escape(item.quantity):''}</summary><p>${escape(item.detail || item.title)}</p>${item.destination ? `<p>Route · ${escape(item.place)} → ${escape(item.destination)}</p>` : ''}${BuddyMedia.markup(item.video, 'Watch listing video')}${item.retail ? `<p><b>${escape(item.retail.shop)}</b> · Pickup · ${escape(item.retail.pickup)}, ${escape(item.place)}</p>` : ''}</details>
+      <div data-deal-panel></div>
       <div class="fb-messages" aria-label="Chat messages" role="log" aria-live="polite" tabindex="0"></div>
       <div class="fb-chat-bottom"><div class="fb-replies" aria-label="Quick replies">${chips.map((chip,i) => `<button type="button" data-reply="${i}">${escape(chip)}</button>`).join('')}</div>
       <form class="fb-send"><input aria-label="Your message" maxlength="700" placeholder="Message or video link…" autocomplete="off" required><button class="fb-icon-btn" type="submit" aria-label="Send message">${icon('send',20)}</button></form></div>`, 'fb-chat-dialog', () => {
       unsubscribe?.();
+      stopDeal?.();
       const panel = document.querySelector('[data-fb-inbox]');
       if (panel) renderChat(panel.parentElement);
     });
+    stopDeal = BuddyDeals.attach(el.querySelector('[data-deal-panel]'), shared, item, api);
     const log = el.querySelector('.fb-messages');
     function addBubble(msg) {
       const wrap = document.createElement('div');
@@ -574,7 +527,6 @@
       wrap.innerHTML = `<span class="fb-sr">${escape(label)}</span><p>${escape(msg.text)}</p>${BuddyMedia.markup(BuddyMedia.linkIn(msg.text))}<time datetime="${new Date(msg.time).toISOString()}">${escape(shortTime(msg.time))}</time>`;
       log.append(wrap);
     }
-    for (const msg of thread.messages) addBubble(msg);
     log.scrollTop = log.scrollHeight;
     const field = el.querySelector('.fb-send input');
     if (draft) {
@@ -582,7 +534,7 @@
       field.focus();
       field.setSelectionRange(draft.length,draft.length);
     }
-    if (shared) {
+    {
       unsubscribe=api.backend.watchMessages(shared.id,messages=>{
         log.replaceChildren();
         if (!messages.length) log.textContent='Kumusta! Start the conversation.';
@@ -593,25 +545,14 @@
     let sending=false;
     async function send(text) {
       if (sending || !text.trim()) return;
-      if (shared) {
-        sending=true;
-        const controls=el.querySelectorAll('.fb-send button,[data-reply]');
-        controls.forEach(btn=>btn.disabled=true);
-        try {
-          await api.backend.sendMessage(shared.id,text.trim());
-          if (field.value===text) field.value='';
-        } catch { api.toast('Message could not be sent. Try again.'); }
-        finally { sending=false; controls.forEach(btn=>btn.disabled=false); }
-        return;
-      }
-      const message = {side:'me', text:text.trim(), time:Date.now()};
-      const reply = {side:'them',text:replyTo(message.text,item),time:Date.now()};
-      thread.messages.push(message,reply);
-      saveThread(thread);
-      addBubble(message);
-      addBubble(reply);
-      log.scrollTop = log.scrollHeight;
-      field.value = '';
+      sending=true;
+      const controls=el.querySelectorAll('.fb-send button,[data-reply]');
+      controls.forEach(btn=>btn.disabled=true);
+      try {
+        await api.backend.sendMessage(shared.id,text.trim());
+        if (field.value===text) field.value='';
+      } catch { api.toast('Message could not be sent. Try again.'); }
+      finally { sending=false; controls.forEach(btn=>btn.disabled=false); }
     }
     el.querySelectorAll('[data-reply]').forEach(button => button.onclick = () => send(chips[Number(button.dataset.reply)]));
     el.querySelector('.fb-send').onsubmit = event => { event.preventDefault(); send(field.value); field.focus(); };

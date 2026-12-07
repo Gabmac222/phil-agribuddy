@@ -10,6 +10,10 @@ service cloud.firestore {
         !exists(/databases/$(database)/documents/farmbookProfiles/$(request.auth.uid))
         || get(/databases/$(database)/documents/farmbookProfiles/$(request.auth.uid)).data.role != 'Observer');
     }
+    function canNegotiate() {
+      return canInteract() && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && exists(/databases/$(database)/documents/farmbookProfiles/$(request.auth.uid));
+    }
     function videoLink(data) {
       return !('video' in data) || (data.video is string && data.video.size() <= 500
         && (data.video == '' || data.video.matches('https://[^ ]+')));
@@ -117,7 +121,8 @@ service cloud.firestore {
         && eligible();
       function eligible() {
         let chat = thread(request.resource.data.threadId);
-        return chat.ownerUid == farmerUid && chat.buyerUid == reviewerUid;
+        return chat.ownerUid == farmerUid && chat.buyerUid == reviewerUid
+          && chat.get('deal', {}).get('status', '') == 'accepted';
       }
     }
 
@@ -136,8 +141,25 @@ service cloud.firestore {
         && listing(request.resource.data.listingId).get('closed', false) == false
         && request.resource.data.title == listing(request.resource.data.listingId).title
         && bounded(request.resource.data.buyerName,60) && request.resource.data.updatedAt == request.time;
-      allow update: if member(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
-        && request.resource.data.updatedAt == request.time;
+      allow update: if member(resource.data) && request.resource.data.updatedAt == request.time
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
+          || (canNegotiate()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt','deal'])
+            && validDeal()));
+      function validDeal() {
+        let previous = resource.data.get('deal', {});
+        let next = request.resource.data.deal;
+        return (next.status == 'pending' && next.keys().hasOnly(['id','by','status','quantity','totalCents','arrangement'])
+            && !(previous.get('status','') in ['pending','accepted'])
+            && next.id.matches('[A-Za-z0-9-]{36}') && next.by == request.auth.uid
+            && bounded(next.quantity,60) && bounded(next.arrangement,280)
+            && next.totalCents is int && next.totalCents >= 1 && next.totalCents <= 99999999900
+            && listing(resource.data.listingId).get('closed',false) == false)
+          || (previous.get('status','') == 'pending'
+            && next.diff(previous).affectedKeys().hasOnly(['status'])
+            && (previous.by == request.auth.uid ? next.status == 'withdrawn' : next.status in ['accepted','declined'])
+            && (next.status != 'accepted' || listing(resource.data.listingId).get('closed',false) == false));
+      }
       match /messages/{messageId} {
         allow read: if member(thread(id));
         allow create: if canInteract() && member(thread(id)) && request.resource.data.keys().hasOnly(['senderUid','text','sentAt'])

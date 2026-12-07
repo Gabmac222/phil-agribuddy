@@ -7,11 +7,11 @@ const launchFilm = document.querySelector("[data-film]");
 function loadCut(play, position = 0) {
   const selected = format.value === "portrait" ? "portrait" : "landscape";
   film.dataset.format = selected;
-  video.poster = "./app/assets/features-" + selected + ".webp";
+  video.poster = "./app/assets/guide-media/agribuddy-" + selected + ".webp";
   video.onloadedmetadata = () => {
     if (position && Number.isFinite(video.duration)) video.currentTime = Math.min(position, video.duration);
   };
-  video.src = "./media/farmbook-features-" + selected + ".mp4";
+  video.src = "./app/assets/guide-media/agribuddy-" + selected + ".mp4";
   if (play) video.play().catch(() => { /* Playback remains available in the native controls. */ });
 }
 

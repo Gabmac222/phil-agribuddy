@@ -235,6 +235,34 @@ async function createSession(config, emulator, callbacks, reportReadError) {
       tx.update(ref, {updatedAt:serverTimestamp()});
     });
   }
+  function watchDeal(id, next, fail) {
+    return observe(doc(threads,id), snapshot => next(snapshot.data()?.deal), fail);
+  }
+  function updateDeal(id, resolve) {
+    const ref = doc(threads, id);
+    return runTransaction(db, async tx => {
+      const currentThread = (await tx.get(ref)).data();
+      if (!currentThread?.members.includes(user().uid)) throw new Error('Conversation unavailable.');
+      tx.update(ref, {deal:resolve(currentThread.deal), updatedAt:serverTimestamp()});
+    });
+  }
+  function proposeDeal(threadId, terms) {
+    const id = crypto.randomUUID();
+    return updateDeal(threadId, previous => {
+      if (['pending','accepted'].includes(previous?.status)) throw new Error('The existing offer is still active.');
+      return {...terms, id, by:user().uid, status:'pending'};
+    });
+  }
+  function respondDeal(threadId, id, status) {
+    return updateDeal(threadId, previous => {
+      const own = previous?.by === user().uid;
+      const allowed = own ? ['withdrawn'] : ['accepted','declined'];
+      if (previous?.id !== id || previous.status !== 'pending' || !allowed.includes(status)) {
+        throw new Error('This offer changed.');
+      }
+      return {...previous,status};
+    });
+  }
   const posts = collection(db, 'buddyPosts');
   const activity = postId => collection(posts, postId, 'activity');
   const reviews = farmerUid => collection(db, 'buddyFarmerRatings', farmerUid, 'reviews');
@@ -326,7 +354,7 @@ async function createSession(config, emulator, callbacks, reportReadError) {
   return {
     uid, account, register, signIn, logout, sendVerification, refreshVerification, resetPassword, saveProfile,
     createListing, readListingPhoto, setAvailability, openThread, watchMessages, sendMessage,
-    publishCommunity, communityActivity, saveReview,
+    publishCommunity, communityActivity, saveReview, watchDeal, proposeDeal, respondDeal,
     watchCommunity: (next, fail) => observeRows(query(posts, orderBy('createdAt','desc'), limit(60)), next, fail),
     watchCommunityActivity: (postId, next, fail) => observeRows(activity(postId), next, fail),
     watchReviews: (farmerUid, next, fail) => observeRows(reviews(farmerUid), next, fail)

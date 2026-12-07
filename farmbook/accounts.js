@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const roles = ['Farmer', 'Transporter', 'Buyer', 'Seller', 'Investor'];
+  const roles = ['Farmer', 'Transporter', 'Buyer', 'Seller', 'Investor', 'Observer'];
   const headings = {
     signin: 'Sign in to Agri Buddy', register: 'Create your account', reset: 'Reset your password',
     account: 'Your account', profile: 'Your market profile', connection: 'Market connection'
@@ -51,9 +51,9 @@
     const guestWork = !register && api.hasGuestWork?.();
     const p = api.profile() || {};
     return `${tabs()}
-      <p class="ac-intro">${register ? 'Keep your guest listings and chats, and use them on another phone.' : 'Open an existing account. To keep listings and chats you created as a guest, choose Register.'}</p>
+      <p class="ac-intro">${register ? 'Create a market profile to post listings and negotiate deals.' : 'Sign in to post, message members, and manage your deals.'}</p>
       <form class="ac-form" data-submit="${screen}">
-        ${register ? profileFields({...p,role:api.role()}) : ''}
+        ${register ? profileFields({...p,name:p.name === 'Guest' ? '' : p.name,role:api.role()}) : ''}
         ${emailField(email)}${passwords(register)}
         ${guestWork ? '<label class="ac-checkbox ac-notice"><input type="checkbox" name="switchAccount" required><span>I want to switch to an existing account. My guest listings and chats stay with this guest identity. To keep access, I can register this guest first.</span></label>' : ''}
         <button class="ac-button ac-primary" type="submit">${register ? 'Create account' : 'Sign in'}</button>

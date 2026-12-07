@@ -57,3 +57,5 @@
 @media (max-width: 390px) {
   .brand { font-size: 0; min-width: 34px; gap: 0; }
 }
+.buddy-deal { margin: 0 0 8px; max-height: 44vh; overflow-y: auto; }
+.buddy-deal .buddy-form { padding: 8px 0; }

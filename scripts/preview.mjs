@@ -29,7 +29,7 @@ const server = createServer(async (request, response) => {
     if (!meta.isFile()) { response.writeHead(404).end(); return; }
     const headers = {"Content-Type":types[extname(target)] || "application/octet-stream", "Content-Length":meta.size, "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"};
     let code=200, stream={autoClose:false};
-    if (tour?.endsWith(".mp4")) {
+    if (extname(target) === ".mp4") {
       headers["Accept-Ranges"]="bytes";
       const range=request.headers.range;
       if (range) {
