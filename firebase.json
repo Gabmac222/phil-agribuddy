@@ -1,6 +1,15 @@
 {
+  "firestore": {
+    "rules": "backend/firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true
+    }
+  },
   "hosting": {
-    "target": "farmbook",
+    "target": "phil-agribuddy",
     "public": "dist-site",
     "ignore": [
       "firebase.json",
@@ -14,7 +23,7 @@
     "redirects": [
       {
         "source": "/download",
-        "destination": "https://github.com/Gabmac222/UDDR1-FARMBOOK/releases/latest/download/Farmbook.apk",
+        "destination": "https://github.com/Gabmac222/phil-agribuddy/releases/latest/download/Farmbook.apk",
         "type": 302
       }
     ]

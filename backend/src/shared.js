@@ -5,8 +5,8 @@ import {
   sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signOut
 } from 'firebase/auth';
 import {
-  Bytes, collection, connectFirestoreEmulator, doc, getDocFromServer, getFirestore, limit, onSnapshot,
-  orderBy, query, runTransaction, serverTimestamp, where
+  Bytes, collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getFirestore, limit, onSnapshot,
+  orderBy, query, runTransaction, serverTimestamp, setDoc, where
 } from 'firebase/firestore';
 
 const toMillis = value => value?.toMillis() || 0;
@@ -31,7 +31,7 @@ function validProfile(input) {
   const name = typeof input?.name === 'string' ? input.name.trim() : '';
   const place = typeof input?.place === 'string' ? input.place.trim() : '';
   if (!name || name.length > 60 || !place || place.length > 48 ||
-      !['Farmer','Buyer','Seller','Investor'].includes(input?.role)) {
+      !['Farmer','Buyer','Seller','Investor','Transporter','Observer'].includes(input?.role)) {
     throw new Error('Enter a name, municipality, and market role.');
   }
   return {name, place, role:input.role};
@@ -149,12 +149,16 @@ async function createSession(config, emulator, callbacks, reportReadError) {
     const ref = doc(listings, item.id);
     const preview = doc(ref, 'photos', 'preview');
     const fields = Object.fromEntries(['title','category','kind','price','unit','quantity','place','person','role','image','detail'].map(key => [key, item[key] ?? '']));
+    for (const key of ['video','destination']) {
+      if (item[key]) fields[key] = item[key];
+    }
     return runTransaction(db, async tx => {
       const existing = await tx.get(ref);
       if (existing.exists()) {
         const previous = existing.data();
         if (previous.ownerUid !== ownerUid || (previous.hasPhoto === true) !== Boolean(photo) ||
             Object.keys(fields).some(key => fields[key] !== previous[key]) ||
+            item.transport !== previous.transport ||
             item.retail?.shop !== previous.retail?.shop || item.retail?.pickup !== previous.retail?.pickup) {
           throw new Error('A different listing already uses this ID.');
         }
@@ -163,6 +167,7 @@ async function createSession(config, emulator, callbacks, reportReadError) {
         }
       } else {
         const data = {...fields, ownerUid, createdAt:serverTimestamp()};
+        if (item.transport) data.transport = item.transport;
         if (item.retail) data.retail = {shop:item.retail.shop, pickup:item.retail.pickup};
         if (photo) {
           data.hasPhoto = true;
@@ -230,6 +235,32 @@ async function createSession(config, emulator, callbacks, reportReadError) {
       tx.update(ref, {updatedAt:serverTimestamp()});
     });
   }
+  const posts = collection(db, 'buddyPosts');
+  const activity = postId => collection(posts, postId, 'activity');
+  const reviews = farmerUid => collection(db, 'buddyFarmerRatings', farmerUid, 'reviews');
+  const observeRows = (ref, onRows, fail) => observe(ref, snapshot => {
+    onRows(snapshot.docs.map(snap => {
+      const value = row(snap);
+      return {...value, time:toMillis(value.createdAt)};
+    }));
+  }, fail);
+
+  function publishCommunity(post) {
+    return setDoc(doc(posts), {...post, authorUid:user().uid, createdAt:serverTimestamp()});
+  }
+  function communityActivity(postId, note, liked) {
+    const authorUid = user().uid;
+    const ref = activity(postId);
+    if (note.kind === 'like') {
+      const reaction = doc(ref, 'like-' + authorUid);
+      return liked ? setDoc(reaction, {kind:'like', authorUid}) : deleteDoc(reaction);
+    }
+    return setDoc(doc(ref), {...note, authorUid, createdAt:serverTimestamp()});
+  }
+  function saveReview(farmerUid, threadId, rating) {
+    return setDoc(doc(reviews(farmerUid), user().uid), {...rating, threadId, createdAt:serverTimestamp()});
+  }
+
   async function saveProfile(input) {
     const member = user();
     if (member.isAnonymous) throw new Error('Register to save a profile across devices.');
@@ -294,7 +325,11 @@ async function createSession(config, emulator, callbacks, reportReadError) {
   }
   return {
     uid, account, register, signIn, logout, sendVerification, refreshVerification, resetPassword, saveProfile,
-    createListing, readListingPhoto, setAvailability, openThread, watchMessages, sendMessage
+    createListing, readListingPhoto, setAvailability, openThread, watchMessages, sendMessage,
+    publishCommunity, communityActivity, saveReview,
+    watchCommunity: (next, fail) => observeRows(query(posts, orderBy('createdAt','desc'), limit(60)), next, fail),
+    watchCommunityActivity: (postId, next, fail) => observeRows(activity(postId), next, fail),
+    watchReviews: (farmerUid, next, fail) => observeRows(reviews(farmerUid), next, fail)
   };
 }
 window.createFarmbookSession = createSession;

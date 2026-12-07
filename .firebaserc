@@ -1,11 +1,14 @@
 {
   "projects": {
-    "default": "farmbook-ph-market-26"
+    "default": "phil-agribuddy",
+    "legacy": "farmbook-ph-market-26"
   },
   "targets": {
-    "farmbook-ph-market-26": {
+    "phil-agribuddy": {
       "hosting": {
-        "farmbook": ["uddr1-farmbook"]
+        "phil-agribuddy": [
+          "phil-agribuddy"
+        ]
       }
     }
   }

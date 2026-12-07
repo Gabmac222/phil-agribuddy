@@ -99,7 +99,7 @@ export function parseDaReport(text, report) {
 
 async function download(fetchImpl, url, maximum) {
   const response = await fetchImpl(url, {signal:AbortSignal.timeout(35000), redirect:'error',
-    headers:{'User-Agent':'Farmbook-price-monitor/1.0 (+https://github.com/Gabmac222/UDDR1-FARMBOOK)'}});
+    headers:{'User-Agent':'AgriBuddy-price-monitor/1.0 (+https://github.com/Gabmac222/phil-agribuddy)'}});
   if (!response.ok) throw new Error('DA Ilocos returned HTTP ' + response.status + '.');
   if (Number(response.headers.get('content-length')) > maximum) throw new Error('DA Ilocos file exceeds expected size.');
   const chunks = [];

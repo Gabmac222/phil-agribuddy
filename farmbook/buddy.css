@@ -1,0 +1,59 @@
+:root {
+  color: #233326;
+  background: #f5f2e7;
+  --green: #24573b;
+  --ink: #1b3021;
+  --muted: #526153;
+  --line: #dedbc8;
+  --lime: #e7edb1;
+  --rice: #f4e3a7;
+  --clay: #9c482e;
+}
+.mast { background: #fffcf2; box-shadow: 0 3px 16px #412d1410; }
+.brand { color: #18442c; white-space: nowrap; }
+.brand img { object-fit: contain; }
+.hero { box-shadow: 0 12px 24px #43381524; }
+.hero:before { background: linear-gradient(100deg,#153820f5,#244c2cdb 34%,#59451438 76%); }
+.hero em { color: #f7df92; }
+.hero-action, .chips button[aria-pressed="true"] { background: var(--rice); color: #352a17; }
+.listing, .panel { box-shadow: 0 5px 18px #3c311211; }
+.item-heading strong, .buddy-score { color: var(--clay); }
+.buddy-screen { max-width: 760px; margin: 0 auto; }
+.buddy-screen > header { margin-bottom: 20px; }
+.buddy-screen h1 { margin: 0 0 6px; font-size: clamp(1.9rem,5vw,2.9rem); letter-spacing: -.04em; }
+.buddy-screen header p { margin: 0; color: var(--muted); }
+.buddy-panel { padding: clamp(14px,3vw,22px); margin: 0 0 14px; background: #fffdf7; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 18px #392c1510; }
+.buddy-panel h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.buddy-panel label { display: grid; gap: 5px; }
+.buddy-panel p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.buddy-panel small { color: var(--muted); }
+.buddy-form { display: grid; gap: .75rem; }
+.buddy-form button { justify-self: start; }
+.buddy-form input, .buddy-form textarea, .buddy-form select { width: 100%; min-width: 0; padding: .65rem; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.buddy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin-top: 10px; }
+.buddy-link { color: var(--green); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 5px 0; }
+.buddy-video { margin: .65rem 0; color: var(--green); overflow-wrap: anywhere; }
+.buddy-video summary { cursor: pointer; font-weight: 700; }
+.buddy-video iframe, .buddy-video video { display: block; width: 100%; max-height: 320px; aspect-ratio: 16/9; border: 0; margin: .5rem 0; background: #14281b; }
+.buddy-tutorials { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 12px; }
+.buddy-tutorials img { display: block; max-width: 100%; width: 100%; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+.buddy-comment { border-top: 1px solid var(--line); padding-top: 10px; }
+.fb-message .buddy-video { color: inherit; }
+.fb-message .buddy-video a { color: inherit; }
+.buddy-cart-row { padding: .65rem 0; border-top: 1px solid var(--line); }
+.buddy-cart-row input { width: 7rem; padding: .35rem; }
+.buddy-cart-row p { margin: .35rem 0; }
+#basket-pill { padding: 0 10px; white-space: nowrap; }
+@media (max-width: 600px) {
+  .brand { font-size: 1.12rem; }
+  .brand img { width: 34px; height: 34px; }
+  #basket-pill { font-size: .74rem; padding: 0 6px; }
+}
+.nav-inner { max-width: 900px; grid-template-columns: repeat(6,minmax(0,1fr)); }
+@media (max-width: 620px) {
+  .nav-inner a { font-size: .68rem; }
+  .nav-inner small { display: none; }
+}
+@media (max-width: 390px) {
+  .brand { font-size: 0; min-width: 34px; gap: 0; }
+}

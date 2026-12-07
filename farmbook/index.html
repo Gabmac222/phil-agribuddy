@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#164f35">
-  <meta name="description" content="Farmbook connects Filipino farmers, buyers, suppliers, and investors in one local agricultural marketplace.">
-  <title>Farmbook · Palengke</title>
-  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#24573b">
+  <meta name="description" content="Agri Buddy connects Filipino farmers, buyers, suppliers, and investors in one local agricultural marketplace.">
+  <title>Agri Buddy · Palengke</title>
+  <link rel="icon" href="assets/agri-buddy.png" type="image/png">
   <link rel="stylesheet" href="farmbook.css">
   <link rel="stylesheet" href="flows.css">
   <link rel="stylesheet" href="accounts.css">
@@ -23,14 +23,18 @@
   <script src="trade-guide.js" defer></script>
   <script src="accounts.js" defer></script>
   <script src="film.js" defer></script>
+  <link rel="stylesheet" href="buddy.css">
+  <script src="buddy-media.js" defer></script>
+  <script src="buddy.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="mast"><div class="mast-inner">
-    <a class="brand" href="#market" aria-label="Farmbook market"><img src="mark.svg" alt="" width="40" height="40">Farmbook</a>
+    <a class="brand" href="#market" aria-label="Agri Buddy market"><img src="assets/agri-buddy.png" alt="" width="48" height="48">Agri Buddy</a>
     <div class="header-tools">
       <label class="search-wrap"><span data-icon="search"></span><input type="search" id="search" autocomplete="off" placeholder="Search the market" aria-label="Search market listings"></label>
+      <button class="outline" id="basket-pill" type="button" aria-haspopup="dialog">Basket</button>
       <button class="role-pill" id="role-pill" aria-haspopup="dialog"></button>
       <button class="account-pill" id="account-pill" type="button" aria-haspopup="dialog">Sign in</button>
     </div>
@@ -40,5 +44,5 @@
   <nav class="bottom-nav" aria-label="Main navigation"><div class="nav-inner" id="navigation"></div></nav>
   <dialog id="market-dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
   <div id="toast" class="toast" role="status"></div>
-  <noscript>Enable JavaScript to try the Farmbook marketplace.</noscript>
+  <noscript>Enable JavaScript to try the Agri Buddy marketplace.</noscript>
 </body></html>

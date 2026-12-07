@@ -2,7 +2,7 @@
 (() => {
   const formats = ['portrait','landscape'];
   const mediaBase = location.hostname === 'appassets.androidplatform.net'
-    ? 'https://uddr1-farmbook.web.app/media/'
+    ? 'https://phil-agribuddy.web.app/media/'
     : new URL('../media/', document.baseURI).href;
 
   function open(openDialog, playOnOpen, returnTo) {
@@ -10,11 +10,11 @@
     const dialog = openDialog('Kanino mo ibebenta?',
       '<div class="film-formats" role="group" aria-label="Video format">' +
       formats.map(format => '<button type="button" data-film-format="'+format+'">'+format[0].toUpperCase()+format.slice(1)+'</button>').join('') +
-      '</div><video class="film-player" controls playsinline preload="none" crossorigin="anonymous" aria-label="Farmbook app demonstration">' +
+      '</div><video class="film-player" controls playsinline preload="none" crossorigin="anonymous" aria-label="Original app demonstration">' +
       '<track kind="captions" srclang="fil" label="Filipino / Taglish"><track kind="subtitles" srclang="en" label="English"></video>' +
       '<p role="status" class="film-status" hidden></p><details class="film-summary"><summary>Read the demo</summary>' +
       '<p>A farmer in Bayambang attaches a photo and posts 80 kg of dry palay at ₱24/kg. For the matching grade, the October 2026 PSA benchmark in Pangasinan is ₱24.72/kg.</p>' +
-      '<p>A buyer opens the listing and sends a pickup question in Tawaran. The farmer replies from a second account. The demo also opens Retail Place and the role selector for farmers, buyers, sellers and investors.</p></details>',
+      '<p>A transporter who wants to buy the palay opens Tawaran and asks about pickup. The farmer replies from a second account. The demo also opens Retail Place and the role selector.</p></details>',
       'film-dialog', () => {
         video.pause();
         video.removeAttribute('src');

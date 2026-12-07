@@ -9,18 +9,18 @@ import prices from "../farmbook/prices.js";
 import priceSnapshot from "../farmbook/price-snapshot.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const base = "https://uddr1-farmbook.web.app";
+const base = "https://phil-agribuddy.web.app";
 const pages = process.argv.includes("--github-pages");
 const out = join(root, "dist-site");
 const stamp = join(out, ".farmbook-build");
 if (!tradeGuide.validate(tradeSnapshot)) throw new Error("The bundled trade guide is invalid.");
 if (!prices.validate(priceSnapshot)) throw new Error("The official price snapshot is invalid.");
 if (existsSync(out) && !existsSync(stamp)) {
-  throw new Error("dist-site already exists outside the Farmbook build. Move it before building.");
+  throw new Error("dist-site already exists outside the Agri Buddy build. Move it before building.");
 }
 if (existsSync(out)) await rm(out, {recursive:true});
 await mkdir(out);
-await writeFile(stamp,"Farmbook static output\n");
+await writeFile(stamp,"Agri Buddy static output\n");
 
 async function copy(source,destination) {
   await cp(join(root,source),join(out,destination),{recursive:true,filter:path=>!basename(path).startsWith(".")});
@@ -45,12 +45,12 @@ if (pages) {
   await writeFile(join(out,"api/v1/trade-guide.json"),JSON.stringify(tradeSnapshot)+"\n");
   await writeFile(join(out,"api/v1/prices.json"),JSON.stringify(priceSnapshot)+"\n");
   const landing=await readFile(join(out,"index.html"),"utf8");
-  await writeFile(join(out,"index.html"),landing.replaceAll('href="./app/', 'href="'+base+'/app/'));
+  await writeFile(join(out,"index.html"),landing.replaceAll('href="./app/', 'href="'+base+'/app/').replaceAll('href="./download"', 'href="'+base+'/download"'));
   const app=base+"/app/";
-  await writeFile(join(out,"app/index.html"),'<!doctype html><html lang="en"><meta charset="utf-8"><title>Open Farmbook</title><meta http-equiv="refresh" content="0;url='+app+'"><script>location.replace("'+app+'"+location.search+location.hash)</script><p><a href="'+app+'">Open the Farmbook market</a></p></html>');
+  await writeFile(join(out,"app/index.html"),'<!doctype html><html lang="en"><meta charset="utf-8"><title>Open Agri Buddy</title><meta http-equiv="refresh" content="0;url='+app+'"><script>location.replace("'+app+'"+location.search+location.hash)</script><p><a href="'+app+'">Open the Agri Buddy market</a></p></html>');
 } else {
-  for (const file of ["index.html","app.js","flows.js","listing-photos.js","backend-config.js","backend.js","firebase-shared.js","market-data.js","price-snapshot.js","prices.js","farmbook.css","flows.css","crop-catalog.js","trade-guide.js","trade-snapshot.js","accounts.css","accounts.js","film.css","film.js"]) {
+  for (const file of ["index.html","app.js","flows.js","listing-photos.js","backend-config.js","backend.js","firebase-shared.js","market-data.js","price-snapshot.js","prices.js","farmbook.css","flows.css","crop-catalog.js","trade-guide.js","trade-snapshot.js","accounts.css","accounts.js","film.css","film.js","buddy.css","buddy-media.js","buddy.js"]) {
     await copy("farmbook/"+file,"app/"+file);
   }
 }
-console.log("Built the Farmbook " + (pages ? "GitHub Pages" : "Firebase Hosting") + " site in dist-site/.");
+console.log("Built the Agri Buddy " + (pages ? "GitHub Pages" : "Firebase Hosting") + " site in dist-site/.");

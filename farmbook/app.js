@@ -4,8 +4,8 @@
   const prices = window.FarmbookPrices;
   const priceRows = () => prices.snapshot()?.observations || [];
   const $ = selector => document.querySelector(selector);
-  const views = {market:["Market","Palengke","market"],post:["Post","Benta/Hanap","post"],chat:["Chat","Tawaran","chat"],advisory:["Advisory","DA/Gov","shield"]};
-  const categoryIcons = {All:"grid",Crops:"sprout",Equipment:"tractor",Livestock:"pig",Capital:"coins",Inputs:"bag"};
+  const views = {market:["Market","Palengke","market"],post:["Post","Benta/Hanap","post"],chat:["Chat","Tawaran","chat"],advisory:["Advisory","DA/Gov","shield"],community:["Community","Updates","sprout"],guides:["Tutorials","How to","info"]};
+  const categoryIcons = {All:"grid",Crops:"sprout",Logistics:"truck",Equipment:"tractor",Livestock:"pig",Capital:"coins",Inputs:"bag"};
   const paths = {
     search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
     market:'<path d="M3 9 5 4h14l2 5v2a3 3 0 0 1-4.5 2.5A3.1 3.1 0 0 1 12 13a3.1 3.1 0 0 1-4.5.5A3 3 0 0 1 3 11V9ZM5 14v6h14v-6M9 20v-4h4v4M3 9h18"/>',
@@ -21,6 +21,7 @@
     pig:'<path d="m7 7-1-4 5 3c4-.9 8 .7 9 4l2 1v4l-2 1-1 4h-3l-.7-2h-5L9 20H6l-1-4C2 13 3 9 7 7Z"/><path d="M4 11q-3-1-2-4m14.5 3h.1"/>',
     coins:'<ellipse cx="9" cy="7" rx="6.5" ry="3"/><path d="M2.5 7v4c0 2.3 5.6 3.7 9 2.4m-9-2.4v4c0 2 4.8 3.4 8 2.8m4.8-11v2"/><ellipse cx="16.5" cy="13" rx="5" ry="2.7"/><path d="M11.5 13v4.8c0 3.6 10 3.6 10 0V13"/>',
     bag:'<path d="m8 7-2-4h12l-2 4 4 9c1 3-1 5-4 5H8c-3 0-5-2-4-5l4-9Z"/><path d="M8 7h8m-6 7 2 2 3-4"/>',
+    truck:'<path d="M2 5h13v12H2zm13 4h4l3 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     filter:'<path d="M3 7h7m4 0h7M3 17h12m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>',
     bookmark:'<path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5v16L12 17l-6 3.5Z"/>',
     pin:'<path d="M19.5 10c0 5.5-7.5 11-7.5 11S4.5 15.5 4.5 10a7.5 7.5 0 0 1 15 0Z"/><circle cx="12" cy="10" r="2.3"/>',
@@ -51,12 +52,7 @@
   if (!Array.isArray(saved)) saved = [];
   const backend = window.FarmbookBackend;
   const photoCache = new Map(), photoReads = new Map();
-  function selectedConnection() {
-    try {
-      return localStorage.getItem("farmbook.connection") || (backend?.cloudConfigured() ? "cloud" : "device");
-    } catch { return "device"; }
-  }
-  const connection = selectedConnection();
+  const connection = backend?.connection() || "device";
   const isShared = () => connection !== "device";
   let session = {mode:isShared() ? "connecting" : "local"};
   let sharedListings = [], sharedThreads = [];
@@ -137,7 +133,7 @@
     feedback.hidden=session.mode!=="error";
     feedback.querySelector("span").textContent="The shared market is unavailable. Your drafts are saved on this device.";
     const label = $("#market-connection"); if (label) label.textContent = stateLabel();
-    if (view==="chat") Flows.renderChat($("#main"));
+    if (view==="chat" && !observer()) Flows.renderChat($("#main"));
   }
   const emptyFilters = () => ({category:"All",kind:"All",place:"All",saved:false,mine:false,opportunities:false,query:""});
   let filters = emptyFilters();
@@ -151,11 +147,18 @@
   }
   const workspaces = {
     Farmer:{title:"Ang iyong",accent:"Palengke.",description:"Sell your harvest, find buyers, or ask for farm support.", primary:"Sell my harvest",intent:"cropSale",browse:"Find crop buyers",match:i=>i.kind==="Buying" && i.category==="Crops"},
+    Transporter:{title:"Farm",accent:"logistics.",description:"Offer hauling on your route, find pickup requests, or buy harvests directly from farmers.",primary:"Offer hauling",intent:"hauling",browse:"Find hauling requests",match:i=>i.category==="Logistics" && i.kind==="Looking for"},
     Buyer:{title:"Buyer",accent:"market.",description:"Set your buying price and find growers who can supply your order.",primary:"Post buying request",intent:"cropBuy",browse:"Find crop sellers",match:i=>i.kind==="Selling" && i.category==="Crops"},
     Seller:{title:"Supply &",accent:"rentals.",description:"Offer farm inputs or machinery and find growers who need them.",primary:"Post farm supplies",intent:"inputs",browse:"Find supply requests",match:i=>i.kind==="Looking for" && ["Inputs","Equipment"].includes(i.category)},
+    Observer:{title:"Explore the",accent:"Palengke.",description:"Browse listings, follow farm updates, and learn how the marketplace works.",match:()=>false},
     Investor:{title:"Farm",accent:"funding.",description:"Find growers seeking capital and discuss amounts and terms directly.",primary:"Post funding offer",intent:"lend",browse:"Find funding requests",match:i=>i.kind==="Looking for" && i.category==="Capital"}
   };
-  const countFilters = () => Number(filters.kind!=="All")+Number(filters.place!=="All")+Number(filters.saved)+Number(filters.mine);
+  const dialogFilterLabels = () => [
+    filters.kind !== "All" && filters.kind,
+    filters.place !== "All" && filters.place,
+    filters.saved && "Saved only",
+    filters.mine && "My listings"
+  ].filter(Boolean);
   let timer;
   function toast(message) {
     clearTimeout(timer);
@@ -169,26 +172,32 @@
     accountButton.textContent=registered() ? p.initials : "Sign in";
     accountButton.setAttribute("aria-label",registered() ? "Open my account" : "Sign in or register");
     accountButton.classList.toggle("member",registered());
-    $("#role-pill").innerHTML = icon(({Farmer:"sprout",Buyer:"market",Seller:"tractor",Investor:"coins"})[role],19)+'<span>'+role+'</span>'+icon("chevron",15);
+    $("#role-pill").innerHTML = icon(({Farmer:"sprout",Transporter:"truck",Buyer:"market",Seller:"tractor",Investor:"coins"})[role],19)+'<span>'+(role==="Observer"?"Observer":role==="Transporter"?"Logistics":role)+'</span>'+icon("chevron",15);
     $("#role-pill").setAttribute("aria-label","Choose your role. Current role "+role);
     $("#navigation").innerHTML = Object.entries(views).map(([key,[name,sub,glyph]]) => '<a href="#'+key+'" '+((view===key || (key==="market" && view==="retail"))?'aria-current="page"':'')+'>'+icon(glyph,22)+'<span>'+name+'<small>'+sub+'</small></span></a>').join("");
   }
+  const observer = () => role === "Observer";
   function showPost() {
+    if (observer()) { $("#main").innerHTML = '<section class="empty"><h1>Observer / Student mode</h1><p>Browse the market, read community updates, or follow the tutorials.</p><a href="#guides">Open tutorials</a></section>'; return; }
     if (isShared() && !session.uid) {
       const title=session.mode==="error" ? "Market connection unavailable" : "Connecting to your market…";
       $("#main").innerHTML='<section class="empty"><h1>'+title+'</h1><p>Your post composer will open when your account is ready. For offline practice, choose This device only.</p><button class="outline" data-act="settings">Market connection</button></section>';
       return;
     }
-    if (role==="Buyer" || role==="Investor") window.FarmbookCrops.refresh();
+    if (["Buyer","Transporter","Investor"].includes(role)) window.FarmbookCrops.refresh();
     Flows.renderPost($("#main"));
   }
   function show(viewName,focus=false) {
+    AgriBuddy.stopFeed();
     view = viewName==="retail" || Object.hasOwn(views,viewName) ? viewName : "market";
     if (inMarket()) enterMarketSpace(view);
     header();
-    document.title = "Farmbook · "+(view==="retail" ? "Retail Place" : views[view][1]);
+    document.title = "Agri Buddy · "+(view==="retail" ? "Retail Place" : views[view][1]);
     if (inMarket()) market();
+    else if (view==="community") AgriBuddy.community();
+    else if (view==="guides") AgriBuddy.guides();
     else if (view==="post") showPost();
+    else if (view==="chat" && observer()) { $("#main").innerHTML = '<section class="empty"><h1>Observer / Student mode</h1><p>Switch roles to send or read private messages.</p></section>'; }
     else ({chat:Flows.renderChat,advisory:Flows.renderAdvisory})[view]($("#main"));
     if (focus) { $("#main").focus({preventScroll:true}); window.scrollTo(0,0); }
   }
@@ -210,6 +219,7 @@
     if (inMarket() && location.hash!=="#welcome") show(view); else go("market");
   }
   async function addListing(item, photoDataUrl) {
+    if (observer()) throw new Error("Switch roles to post a listing.");
     if (isShared()) {
       if (session.mode !== "online") throw new Error("Connection unavailable. Check the market connection and try again.");
       await backend.createListing(item, photoDataUrl);
@@ -223,15 +233,17 @@
   function market() {
     const identity=profile(), work=workspaces[role];
     const retail=view==="retail";
+    const filterCount=dialogFilterLabels().length;
+    const filterButton='<button class="outline filter-button" data-act="filter">'+icon("filter",18)+' Filters'+(filterCount?' ('+filterCount+')':'')+'</button>';
     const switcher='<nav class="market-spaces" aria-label="Market sections"><a href="#market" '+(!retail?'aria-current="page"':'')+'>'+icon("sprout",17)+' Farm market</a><a href="#retail" '+(retail?'aria-current="page"':'')+'>'+icon("market",17)+' Retail Place</a><button type="button" class="prices-entry" data-act="prices" aria-haspopup="dialog">'+icon("chart",17)+' Prices</button></nav>';
     if (retail) {
       const post=(role==="Farmer" || role==="Seller") ? '<div class="workspace-actions"><button class="hero-action" data-act="retail-post">'+icon("plus",18)+' Post retail item</button></div>' : '';
-      $("#main").innerHTML=switcher+'<section class="hero retail-hero"><div class="hero-content"><h1>Retail <em>Place.</em></h1><p class="hero-sub">Bili ng tingi. Shop farm goods by the kilo, jar or bundle for local pickup.</p>'+post+'</div></section><section class="feed retail-feed" aria-labelledby="feed-title"><div class="section-heading"><div class="feed-title"><h2 id="feed-title">Shop local</h2><span id="feed-count" aria-live="polite"></span></div><button class="outline filter-button" data-act="filter">'+icon("filter",18)+' Filters'+(countFilters()?' ('+countFilters()+')':'')+'</button></div><div id="cards"></div><button class="market-connection" data-act="settings">Market connection · <span id="market-connection">'+stateLabel()+'</span></button></section>';
+      $("#main").innerHTML=switcher+'<section class="hero retail-hero"><div class="hero-content"><h1>Retail <em>Place.</em></h1><p class="hero-sub">Bili ng tingi. Shop farm goods by the kilo, jar or bundle for local pickup.</p>'+post+'</div></section><section class="feed retail-feed" aria-labelledby="feed-title"><div class="section-heading"><div class="feed-title"><h2 id="feed-title">Shop local</h2><span id="feed-count" aria-live="polite"></span></div>'+filterButton+'</div><div id="active-filters" class="active-filters" hidden></div><div id="cards"></div><button class="market-connection" data-act="settings">Market connection · <span id="market-connection">'+stateLabel()+'</span></button></section>';
       results();
       return;
     }
-    $("#main").innerHTML=switcher+'<section class="hero"><div class="hero-content"><p class="greeting">'+icon("sun",18)+' MAGANDANG ARAW, '+h(identity.short.toLocaleUpperCase())+'</p><h1>'+work.title+' <em>'+work.accent+'</em></h1><p class="hero-sub">'+work.description+'</p><div class="workspace-actions"><button class="hero-action" data-act="role-post">'+icon("plus",19)+' '+work.primary+'</button><button class="hero-secondary" data-act="opportunities">'+work.browse+'</button></div></div><span class="hero-location">'+icon("pin",16)+h(identity.place)+', PH</span></section>'+
-    '<div class="market-layout"><section class="feed" aria-labelledby="feed-title"><div class="section-heading"><div class="feed-title"><h2 id="feed-title">Market feed</h2><span id="feed-count" aria-live="polite"></span></div><button class="outline filter-button" data-act="filter">'+icon("filter",18)+' Filters'+(countFilters()?' ('+countFilters()+')':'')+'</button></div><div class="chips" aria-label="Listing category">'+Object.entries(categoryIcons).map(([name,glyph])=>'<button data-cat="'+name+'" aria-pressed="'+(filters.category===name)+'">'+icon(glyph,17)+(name==="All"?"All listings":name)+'</button>').join("")+'</div>'+(filters.opportunities?'<button class="match-summary" data-act="reset">'+work.browse+' · Show all listings</button>':'')+'<div id="cards"></div><button class="market-connection" data-act="settings">Market connection · <span id="market-connection">'+stateLabel()+'</span></button></section>'+sidebar()+'</div>';
+    $("#main").innerHTML=switcher+'<section class="hero"><div class="hero-content"><p class="greeting">'+icon("sun",18)+' MAGANDANG ARAW, '+h(identity.short.toLocaleUpperCase())+'</p><h1>'+work.title+' <em>'+work.accent+'</em></h1><p class="hero-sub">'+work.description+'</p> '+(observer()?'<a class="hero-action" href="#guides">Open tutorials</a>':'<div class="workspace-actions"><button class="hero-action" data-act="role-post">'+icon("plus",19)+' '+work.primary+'</button><button class="hero-secondary" data-act="opportunities">'+work.browse+'</button></div>')+'</div><span class="hero-location">'+icon("pin",16)+h(identity.place)+', PH</span></section>'+
+    '<div class="market-layout"><section class="feed" aria-labelledby="feed-title"><div class="section-heading"><div class="feed-title"><h2 id="feed-title">Market feed</h2><span id="feed-count" aria-live="polite"></span></div>'+filterButton+'</div><div class="chips" aria-label="Listing category">'+Object.entries(categoryIcons).map(([name,glyph])=>'<button data-cat="'+name+'" aria-pressed="'+(filters.category===name)+'">'+icon(glyph,17)+(name==="All"?"All listings":name)+'</button>').join("")+'</div>'+(filters.opportunities?'<button class="match-summary" data-act="reset">'+work.browse+' · Show all listings</button>':'')+'<div id="active-filters" class="active-filters" hidden></div><div id="cards"></div><button class="market-connection" data-act="settings">Market connection · <span id="market-connection">'+stateLabel()+'</span></button></section>'+sidebar()+'</div>';
     results();
     refreshMarketPrices();
   }
@@ -288,12 +300,22 @@
       && (filters.kind==="All" || item.kind===filters.kind)
       && (filters.place==="All" || item.place===filters.place)
       && (!filters.saved || saved.includes(item.id))
-      && [item.title,item.place,item.person,item.category,item.kind,item.detail,item.retail?.shop,item.retail?.pickup].join(" ").toLowerCase().includes(filters.query.trim().toLowerCase());
+      && [item.title,item.place,item.person,item.category,item.kind,item.role==="Transporter" ? item.role : "",item.detail,item.destination,item.retail?.shop,item.retail?.pickup].join(" ").toLowerCase().includes(filters.query.trim().toLowerCase());
   }
   function results() {
     const list=listings().filter(matches).sort((a,b)=>score(a)-score(b));
     $("#feed-count").textContent=list.length+" listing"+(list.length===1?"":"s");
-    $("#cards").innerHTML=list.length?list.map(card).join(""):'<div class="empty">'+icon("search",31)+'<h3>No matching listings</h3><p>Try another crop, municipality, or category.</p><button class="outline" data-act="reset">Clear filters</button></div>';
+    const labels = [
+      filters.category !== "All" && filters.category,
+      ...dialogFilterLabels(),
+      filters.query.trim() && '“' + filters.query.trim() + '”'
+    ].filter(Boolean);
+    const summary = $("#active-filters");
+    summary.hidden = !labels.length;
+    summary.innerHTML = labels.length
+      ? '<span>Filtered by '+h(labels.join(" · "))+'</span><button class="outline" data-act="reset">Clear filters</button>'
+      : '';
+    $("#cards").innerHTML=list.length?list.map(card).join(""):'<div class="empty">'+icon("search",31)+'<h3>No matching listings</h3><p>Try changing your search or filters.</p>'+(labels.length?'':'<button class="outline" data-act="reset">Clear filters</button>')+'</div>';
   }
   function comparison(item, result) {
     if (result.status==="inapplicable") return '<span class="neutral-meta">'+icon("stock",14)+h(item.quantity)+'</span>';
@@ -323,14 +345,21 @@
       ? (photoCache.has(item.id) ? '<img src="'+photoCache.get(item.id)+'" alt="">' : '')+
         '<button type="button" class="view-photo" data-view-photo="'+h(item.id)+'" aria-haspopup="dialog" aria-label="View photo of '+h(item.title)+'">'+icon("photo",18)+' View photo</button>'
       : /^assets\/[a-z0-9_-]+\.webp$/i.test(imagePath) ? '<img src="'+h(imagePath)+'" loading="lazy" alt="">' : artwork;
+    const routeInfo=item.destination ? '<div class="retail-pickup"><strong>'+h(item.place)+' → '+h(item.destination)+'</strong></div>' : '';
     const retailInfo=item.retail ? '<div class="retail-pickup"><strong>'+h(item.retail.shop)+'</strong><span>'+icon("pin",14)+' Pickup · '+h(item.retail.pickup)+'</span></div>' : '';
+    const kindLabel=item.retail ? "Tingi · Retail" : item.role==="Transporter" && item.kind==="Buying" ? "Buying · Transporter" : item.kind;
+    const buddyTools = '<div class="buddy-actions">' +
+      ((item.ownerUid || item.role==="Farmer") ? '<button class="buddy-link" data-buddy-review="'+h(item.id)+'">★ '+(item.role==="Farmer"?"Farmer ratings":"Member ratings")+'</button>' : '') +
+      (item.retail && !item.closed && !isMine(item) && !observer() ? '<button class="outline" data-buddy-add="'+h(item.id)+'">Add to basket</button>' : '') +
+      '</div>' + AgriBuddy.video(item.video, "Watch listing video");
     const sample=!item.ownerUid && (isShared() || (item.retail && seed.some(row=>row.id===item.id)));
-    return '<article class="listing'+(item.retail?' retail-card':'')+'"><div class="listing-photo '+h(item.category.toLowerCase())+'">'+photo+'<span class="kind '+(item.kind==="Selling" || item.kind==="For rent"?"offer":"request")+'">'+icon(kindIcon,14)+h(item.retail ? "Tingi · Retail" : item.kind)+'</span><button class="save" data-save="'+h(item.id)+'" aria-label="'+(isSaved?'Unsave ':'Save ')+h(item.title)+'" aria-pressed="'+isSaved+'">'+icon("bookmark",18)+'</button></div><div class="listing-body"><div class="item-meta">'+icon("pin",14)+h(item.place)+'<span>·</span>'+h(item.person)+(sample?'<span>· Sample</span>':'')+(reference.status!=="inapplicable"?'<span>·</span><b>'+h(item.quantity)+'</b>':'')+'</div><div class="item-heading"><h3>'+h(item.title)+'</h3><strong>'+(item.kind==="Buying"?'<span class="budget-label">Budget </span>':'')+money(item.price)+'<small> / '+h(item.unit)+'</small></strong></div>'+retailInfo+detail+'<div class="item-bottom">'+(item.retail?'<span class="neutral-meta">'+icon("stock",14)+h(item.quantity)+(item.closed?' listed':' in stock')+'</span>':comparison(item,reference))+'<button class="chat-btn" data-chat="'+h(item.id)+'">'+icon("chat",16)+(item.ownerUid && item.ownerUid===session.uid?" View chats":" Chat / Tawad")+'</button></div>'+manage+'</div></article>';
+    return '<article class="listing'+(item.retail?' retail-card':'')+'"><div class="listing-photo '+h(item.category.toLowerCase())+'">'+photo+'<span class="kind '+(item.kind==="Selling" || item.kind==="For rent"?"offer":"request")+'">'+icon(kindIcon,14)+h(kindLabel)+'</span><button class="save" data-save="'+h(item.id)+'" aria-label="'+(isSaved?'Unsave ':'Save ')+h(item.title)+'" aria-pressed="'+isSaved+'">'+icon("bookmark",18)+'</button></div><div class="listing-body"><div class="item-meta">'+icon("pin",14)+h(item.place)+'<span>·</span>'+h(item.person)+(sample?'<span>· Sample</span>':'')+(reference.status!=="inapplicable"?'<span>·</span><b>'+h(item.quantity)+'</b>':'')+'</div><div class="item-heading"><h3>'+h(item.title)+'</h3><strong>'+(item.kind==="Buying"?'<span class="budget-label">Budget </span>':'')+money(item.price)+'<small> / '+h(item.unit)+'</small></strong></div>'+retailInfo+routeInfo+detail+buddyTools+'<div class="item-bottom">'+(item.retail?'<span class="neutral-meta">'+icon("stock",14)+h(item.quantity)+(item.closed?' listed':' in stock')+'</span>':comparison(item,reference))+(observer()?'':'<button class="chat-btn" data-chat="'+h(item.id)+'">'+icon("chat",16)+(item.ownerUid && item.ownerUid===session.uid?" View chats":" Chat / Tawad")+'</button>')+'</div>'+(observer()?'':manage)+'</div></article>';
   }
   const dialog=$("#market-dialog");
   function modal(title,body) {
+    AgriBuddy.stopDialog();
     $("#dialog-content").innerHTML='<div class="dialog-heading"><h2 id="dialog-title">'+title+'</h2><button class="icon-button" data-close aria-label="Close">'+icon("x")+'</button></div>'+body;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
   }
   function readPhoto(id) {
     if (photoCache.has(id)) return Promise.resolve(photoCache.get(id));
@@ -459,7 +488,7 @@
     const kindField=retail ? '' : '<label>Listing type<select name="kind">'+options(["All","Selling","Buying","Looking for","For rent","Funding"],filters.kind)+'</select></label>';
     modal(retail?"Filter retail items":"Filter listings",'<form id="filter-form">'+kindField+'<label>Municipality or city<select name="place">'+options(["All",...new Set(places)],filters.place)+'</select></label><label class="check"><input type="checkbox" name="saved" '+(filters.saved?'checked':'')+'> Show saved listings only</label><label class="check"><input type="checkbox" name="mine" '+(filters.mine?'checked':'')+'> My listings, including unavailable</label><div class="filter-actions"><button class="outline" type="button" data-act="reset">Reset all</button><button class="primary" type="submit">Show listings</button></div></form>');
   }
-  function reset() { filters=emptyFilters();$("#search").value="";if(dialog.open)dialog.close(); market(); }
+  function reset() { filters=emptyFilters();$("#search").value="";if(dialog.open)dialog.close(); market();$(".filter-button").focus(); }
   document.addEventListener("submit", e=>{
     if (e.target.id!=="filter-form") return;
     e.preventDefault(); const data=new FormData(e.target);
@@ -488,13 +517,18 @@
       const item=listings().find(x=>String(x.id)===btn.dataset.guide);
       if (item) Flows.openTradeGuide(item,isMine(item));
     }
-    if (btn.hasAttribute("data-chat")) {
+    if (btn.hasAttribute("data-buddy-review") || btn.hasAttribute("data-buddy-add")) {
+      const item=listings().find(row=>String(row.id)===(btn.dataset.buddyReview || btn.dataset.buddyAdd));
+      if (item && btn.hasAttribute("data-buddy-review")) AgriBuddy.reviews(item);
+      else if (item?.retail && !item.closed && !isMine(item)) AgriBuddy.addToBasket(item);
+    }
+    if (btn.hasAttribute("data-chat") && !observer()) {
       const item=listings().find(x=>String(x.id)===btn.dataset.chat);
       if (isShared() && !session.uid) { toast("Connect to the market to open a chat."); return; }
       if(item) Flows.openChat(item);
     }
     const action=btn.dataset.act;
-    if (action==="retail-post" || action==="role-post") {
+    if (!observer() && (action==="retail-post" || action==="role-post")) {
       if (isShared() && !session.uid) { go("post"); return; }
       Flows.startPost(action==="retail-post" ? "retailSale" : workspaces[role].intent);
     }
@@ -529,7 +563,11 @@
     hasGuestWork:()=>sharedThreads.length>0 || sharedListings.some(x=>x.ownerUid===session.uid),
     openSettings:()=>Flows.openSettings(),toast});
   Flows.init({openAccount,localScope,role:()=>role,setRole,profile,updateProfile,connection,changeConnection,stateLabel,
-    isShared,backend,myListings,sharedThreads:()=>sharedThreads,session:()=>session,listings,addListing,go,icon,toast});
+    isShared,observer,backend,myListings,sharedThreads:()=>sharedThreads,session:()=>session,listings,addListing,go,icon,toast});
+  AgriBuddy.init({escape:h, money, profile, observer, shared:isShared, session:()=>session, backend,
+    load:(key,fallback)=>load(scopedKey(key),fallback),
+    save:(key,value)=>localStorage.setItem("farmbook."+scopedKey(key),JSON.stringify(value)),
+    listings, threads:()=>sharedThreads, isMine, modal, chat:Flows.openChat, toast});
   function route(focus) {
     if (location.hash==="#prices") {
       history.replaceState(null,"","#market");
@@ -564,6 +602,7 @@
     onIdentityChange() {
       photoCache.clear(); photoReads.clear();
       session={mode:"connecting",uid:"",account:null}; sharedThreads=[]; sharedListings=[];
+      AgriBuddy.stopFeed(); AgriBuddy.stopDialog();
       saved=[]; personal={}; role="Farmer"; loadedUid=""; filters=emptyFilters();
       if (dialog.open) dialog.close();
       Flows.closeDialog(); FarmbookAccounts.sync();
@@ -572,6 +611,8 @@
     onState(next) {
       const previousSession=session, oldRole=role, oldName=personal.name, oldPlace=personal.place;
       session=next; restoreMemberState(); header(); refreshNetwork(); FarmbookAccounts.sync();
+      AgriBuddy.updateBasket();
+      if (view==="community" && previousSession.mode!==session.mode) AgriBuddy.community();
       if (view==="post" && (oldRole!==role || previousSession.uid!==session.uid || (!session.uid && previousSession.mode!==session.mode))) showPost();
       if (previousSession.uid!==session.uid || oldRole!==role || oldName!==personal.name || oldPlace!==personal.place) {
         if (inMarket()) market();
@@ -584,7 +625,7 @@
     },
     onThreads(rows) {
       sharedThreads=rows;
-      if (view==="chat") Flows.renderChat($("#main"));
+      if (view==="chat" && !observer()) Flows.renderChat($("#main"));
     }
   }).catch(()=>{ session={mode:"error"}; refreshNetwork(); FarmbookAccounts.sync(); if (view==="post") showPost(); });
 })();

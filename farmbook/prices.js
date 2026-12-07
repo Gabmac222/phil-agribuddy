@@ -2,7 +2,7 @@
 (() => {
   const day = 86400000;
   const maxBytes = 512 * 1024;
-  const endpoint = 'https://gabmac222.github.io/UDDR1-FARMBOOK/api/v1/prices.json';
+  const endpoint = 'https://gabmac222.github.io/phil-agribuddy/api/v1/prices.json';
   const types = {farmgate:'Farmgate', retail:'Retail', wholesale:'Wholesale', procurement:'Procurement'};
   const scopes = {national:'National', region:'Regional', province:'Provincial', municipality:'Municipal', market:'Market'};
   const norm = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();

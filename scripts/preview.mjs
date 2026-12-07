@@ -13,7 +13,7 @@ const tourFiles = new Map([
   ["/media/farmbook-features-fil.vtt","farmbook-features-fil.vtt"]
 ]);
 const port = Number(process.env.FARMBOOK_PORT || 4173);
-const types = {".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".svg":"image/svg+xml",".webp":"image/webp",".woff2":"font/woff2",".txt":"text/plain; charset=utf-8",".mp4":"video/mp4",".vtt":"text/vtt; charset=utf-8"};
+const types = {".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".svg":"image/svg+xml",".webp":"image/webp",".gif":"image/gif",".png":"image/png",".woff2":"font/woff2",".txt":"text/plain; charset=utf-8",".mp4":"video/mp4",".vtt":"text/vtt; charset=utf-8"};
 const server = createServer(async (request, response) => {
   if (!["GET", "HEAD"].includes(request.method)) {
     response.writeHead(405, {Allow:"GET, HEAD"}).end(); return;
@@ -57,4 +57,4 @@ server.on("error", error => {
   console.error(error.code === "EADDRINUSE" ? "Preview port is busy. Set FARMBOOK_PORT to another port." : "Could not start the local preview.");
   process.exitCode = 1;
 });
-server.listen(port, "127.0.0.1", () => console.log("Farmbook preview at http://127.0.0.1:" + server.address().port));
+server.listen(port, "127.0.0.1", () => console.log("Agri Buddy preview at http://127.0.0.1:" + server.address().port));

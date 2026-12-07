@@ -1,12 +1,12 @@
 {
-  "name": "farmbook-firebase",
+  "name": "phil-agribuddy-firebase",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "build": "esbuild src/shared.js --bundle --format=iife --minify --target=es2020 --legal-comments=eof --outfile=../farmbook/firebase-shared.js",
-    "emulators": "firebase emulators:start --only firestore,auth --project demo-farmbook --import=./emulator-data --export-on-exit=./emulator-data",
-    "test": "firebase emulators:exec --only firestore,auth --project demo-farmbook \"node --test smoke.test.js\""
+    "emulators": "firebase emulators:start --only firestore,auth --project demo-phil-agribuddy --import=./emulator-data --export-on-exit=./emulator-data",
+    "test": "firebase emulators:exec --only firestore,auth --project demo-phil-agribuddy \"node --test smoke.test.js\""
   },
   "dependencies": { "firebase": "13.4.0" },
   "devDependencies": { "esbuild": "0.28.2" }

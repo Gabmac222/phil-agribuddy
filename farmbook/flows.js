@@ -10,6 +10,7 @@
   }[char]));
   const symbols = {
     farmer: '<path d="M3 12h18M7 12l2-6 3 1 3-1 2 6M8 15a4 4 0 0 0 8 0"/>',
+    truck: '<path d="M2 5h13v12H2zm13 4h4l3 4v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     buyer: '<path d="M4 9h16l-2 11H6L4 9Zm3 0 5-6 5 6M9 13v3m6-3v3"/>',
     seller: '<path d="M3 10l2-6h14l2 6M4 10v10h16V10M3 10c0 4 4 4 4 0 0 4 5 4 5 0 0 4 5 4 5 0 0 4 4 4 4 0M8 20v-5h5v5"/>',
     investor: '<path d="M3 19V5m0 14h18M6 15l5-5 3 2 6-7m-5 0h5v5"/>',
@@ -32,6 +33,8 @@
   const icon = (name, size = 23) => `<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${symbols[name] || symbols.crop}</svg>`;
   const roleInfo = {
     Farmer: ['farmer', 'Magbenta ng ani o maghanap ng puhunan.'],
+    Transporter: ['truck', 'Offer hauling, plan pickup, or buy harvests from farmers.'],
+    Observer: ['bulletin', 'Browse listings and learn without posting or chatting.'],
     Buyer: ['buyer', 'Bumili ng ani diretso sa magsasaka.'],
     Investor: ['investor', 'Maghanap ng farm na puwedeng pondohan.'],
     Seller: ['seller', 'Magbenta ng inputs o magpaupa ng makina.']
@@ -97,15 +100,15 @@
     window.FarmbookFilm.open(openDialog,playOnOpen,returnTo);
   }
   function openAbout(returnTo) {
-    openDialog('About Farmbook', '<div class="fb-credits"><section><h3>App owners</h3><ol><li>ENGR. SEAN GABRIEL A. MACAPAGAL</li><li>MR. JOHN VINCENT A. MISA</li><li>MR. ARVIN LOUISE C. BIASBAS</li></ol></section><section><h3>Developed by</h3><ul><li>JOHN VINCENT MISA</li><li>ARVIN LOUISE BIASBAS</li></ul></section></div>', '', returnTo);
+    openDialog('About Agri Buddy', '<div class="fb-credits"><section><h3>App owners</h3><ol><li>ENGR. SEAN GABRIEL A. MACAPAGAL</li><li>MR. JOHN VINCENT A. MISA</li><li>MR. ARVIN LOUISE C. BIASBAS</li></ol></section><section><h3>Developed by</h3><ul><li>JOHN VINCENT MISA</li><li>ARVIN LOUISE BIASBAS</li></ul></section></div>', '', returnTo);
   }
   function openRoles() {
-    const buttons = Object.entries(roleInfo).map(([name, [symbol, description]]) => `<button class="fb-choice" type="button" data-role="${name}" aria-pressed="${api.role() === name}"><span class="fb-tile">${icon(symbol, 27)}</span><span><strong>${name}</strong><small>${description}</small></span><span class="fb-choice-marker">${api.role() === name ? icon('check', 19) : ''}</span></button>`).join('');
+    const buttons = Object.entries(roleInfo).map(([name, [symbol, description]]) => `<button class="fb-choice" type="button" data-role="${name}" aria-pressed="${api.role() === name}"><span class="fb-tile">${icon(symbol, 27)}</span><span><strong>${name === 'Observer' ? 'Observer / Student' : name === 'Transporter' ? 'Logistics / Transporter' : name}</strong><small>${description}</small></span><span class="fb-choice-marker">${api.role() === name ? icon('check', 19) : ''}</span></button>`).join('');
     const signedIn = api.session().account?.isAnonymous === false;
     const accounts = signedIn
       ? '<button type="button" class="fb-secondary" data-account="account">My account</button>'
       : '<button type="button" class="fb-primary" data-account="register">Create account</button><button type="button" class="fb-secondary" data-account="signin">Sign in</button>';
-    const el = openDialog('Choose your role', `<p class="fb-dialog-lead">Ano ang gusto mong gawin sa Farmbook?</p><div class="fb-role-options">${buttons}</div><div class="fb-account-links">${accounts}</div><button class="fb-settings-link" type="button" data-role-film>Watch the app demo</button> <button class="fb-settings-link" type="button" data-mine>My listings</button> <button class="fb-settings-link" type="button" data-settings>Profile &amp; market connection · ${escape(api.stateLabel())}</button> <button class="fb-settings-link" type="button" data-about-farmbook>About Farmbook</button>`);
+    const el = openDialog('Choose your role', `<p class="fb-dialog-lead">Ano ang gusto mong gawin sa Agri Buddy?</p><div class="fb-role-options">${buttons}</div><div class="fb-account-links">${accounts}</div><button class="fb-settings-link" type="button" data-role-film>Watch the app demo</button> <button class="fb-settings-link" type="button" data-mine>My listings</button> <button class="fb-settings-link" type="button" data-settings>Profile &amp; market connection · ${escape(api.stateLabel())}</button> <button class="fb-settings-link" type="button" data-about-farmbook>About Agri Buddy</button>`);
     el.querySelectorAll('[data-account]').forEach(button => button.onclick = () => {
       el.close();
       api.openAccount(button.dataset.account);
@@ -122,7 +125,7 @@
   function openSettings() {
     const p = api.profile();
     const options = [['device','This device only'],['emulator','Local Firebase test market']];
-    if (api.backend?.cloudConfigured()) options.unshift(['cloud','Shared Farmbook market']);
+    if (api.backend?.cloudConfigured()) options.unshift(['cloud','Shared Agri Buddy market']);
     const el = openDialog('Profile & market connection', `<form class="fb-form fb-settings">
       <label>Market<select name="connection">${options.map(([value,label])=>`<option value="${value}" ${value===api.connection?'selected':''}>${label}</option>`).join('')}</select></label>
       <label>Market display name<input name="name" required maxlength="48" value="${escape(p.name)}"></label>
@@ -167,6 +170,8 @@
   const presets = {
     cropSale: {label:'Sell my harvest', hint:'Magbenta ng ani', symbol:'crop', kind:'Selling', category:'Crops', title:'Bigas', price:50, unit:'kg', qty:'100 kg'},
     retailSale: {label:'Post retail item', hint:'Magbenta ng tingi mula sa iyong tindahan o bukid.', symbol:'box', kind:'Selling', category:'Crops', title:'', price:'', unit:'kg', qty:''},
+    hauling: {label:'Offer hauling', hint:'List your route and vehicle capacity.', symbol:'truck', kind:'Selling', category:'Logistics', title:'', price:'', unit:'trip', qty:''},
+    needHauling: {label:'Request hauling', hint:'Find a transporter for your harvest.', symbol:'truck', kind:'Looking for', category:'Logistics', title:'', price:'', unit:'trip', qty:''},
     cropBuy: {label:'Post a buying request', hint:'I-post ang kailangan mong ani at budget.', symbol:'buyer', kind:'Buying', category:'Crops', title:'', price:'', unit:'kg', qty:''},
     rent: {label:'Find a tractor', hint:'Maghanap ng marerentahan', symbol:'tractor', kind:'Looking for', category:'Equipment', title:'Tractor rental', price:8000, unit:'day', qty:'1 day'},
     borrow: {label:'Request a farm loan', hint:'Maghanap ng puhunan', symbol:'coin', kind:'Looking for', category:'Capital', title:'Ube farm loan', price:50000, unit:'loan', qty:'1 loan'},
@@ -176,8 +181,8 @@
     rentOut: {label:'Rent out equipment', hint:'Magpaupa ng makina', symbol:'tractor', kind:'For rent', category:'Equipment', title:'Tractor rental', price:8000, unit:'day', qty:'1 tractor'},
     hogs: {label:'Sell livestock', hint:'Magbenta ng alagang hayop', symbol:'livestock', kind:'Selling', category:'Livestock', title:'Baboy', price:180, unit:'kg', qty:'3 heads'}
   };
-  const intents = {Farmer:['cropSale','retailSale','needInputs','rent','borrow','hogs'], Buyer:['cropBuy','rent'], Investor:['lend','cropBuy'], Seller:['inputs','retailSale','rentOut','cropSale','hogs']};
-  const profiles = window.FarmbookData.people;
+  const intents = {Farmer:['needHauling','cropSale','retailSale','needInputs','rent','borrow','hogs'], Transporter:['hauling','cropBuy'], Buyer:['cropBuy','rent'], Investor:['lend','cropBuy'], Seller:['inputs','retailSale','rentOut','cropSale','hogs']};
+  const {people: profiles} = window.FarmbookData;
   function makeDraft(key) {
     const p = presets[key];
     return {key, title:p.title, price:String(p.price), unit:p.unit, qty:p.qty, detail:p.detail || '', place:key === 'cropBuy' ? '' : api.profile().place, step:2};
@@ -296,14 +301,15 @@
       return `<button type="button" class="fb-choice" data-intent="${key}"><span class="fb-tile">${icon(option.symbol, 27)}</span><span><strong>${option.label}</strong><small>${option.hint}</small></span><span class="fb-choice-end">${icon('chevron',18)}</span></button>`;
     }).join('');
     const isRetail = draft?.key === 'retailSale';
-    const units = isRetail ? ['kg','jar','piece','bundle','sack'] : ['kg','day','loan','sack','piece','head','jar','bundle','lot'];
+    const isLogistics = p?.category === 'Logistics';
+    const units = isLogistics ? ['trip','kg','day'] : isRetail ? ['kg','jar','piece','bundle','sack'] : ['kg','day','loan','sack','piece','head','jar','bundle','lot'];
     const isBuyer = draft?.key === 'cropBuy';
     const isFunding = draft?.key === 'lend';
     const isCapital = p?.category === 'Capital';
     const isDemand = isBuyer || p?.kind === 'Looking for';
     const priceLabel = isRetail ? 'Retail price' : isCapital ? (isFunding ? 'Funding offered' : 'Funding needed') : (isDemand ? 'Maximum budget' : 'Asking price');
     const qtyLabel = isRetail ? 'Stock available' : isDemand ? 'Quantity needed' : 'Quantity available';
-    const placeLabel = isBuyer ? 'Pickup municipality or city' : 'Municipality or city';
+    const placeLabel = isBuyer || isLogistics ? 'Pickup municipality or city' : 'Municipality or city';
     const detail = draft && fundingDetail(draft);
     const photo = window.FarmbookListingPhotos.isValid(draft?.photoDataUrl) ? draft.photoDataUrl : '';
     const form = draft && `${isBuyer ? quickFillForm() : ''}<form class="fb-form" id="fb-post-form">
@@ -315,11 +321,13 @@
       <label>${placeLabel}<input required maxlength="48" name="place" value="${escape(draft.place)}" placeholder="Quezon City"></label></div>
       ${isRetail ? `<label>Shop or stall name<input required name="shop" maxlength="60" value="${escape(draft.shop)}" placeholder="Name on your stall"></label><label>Public pickup point<input required name="pickup" maxlength="100" value="${escape(draft.pickup)}" placeholder="Market, stall number or landmark"></label>` : ''}
       <label>Additional details <span>(optional)</span><textarea name="detail" rows="2" maxlength="${isFunding ? '220' : '300'}" placeholder="${isCapital ? 'Farm purpose, repayment schedule, or fees' : p.category === 'Crops' && !isRetail ? 'Variety, grade, moisture or pickup details' : 'Pickup dates or other details'}">${escape(draft.detail)}</textarea></label>
+      ${isLogistics ? `<label>Delivery destination<input required name="destination" maxlength="48" value="${escape(draft.destination)}"></label>` : ''}
+      <label>Video link <span>(optional)</span><input type="url" name="video" maxlength="500" value="${escape(draft.video)}" placeholder="${BuddyMedia.hint}"></label>
       ${photoFields(photo)}
       <div class="fb-actions"><button class="fb-secondary" type="button" data-back>Back</button><button class="fb-primary" type="submit">Review post</button></div></form>`;
     const quantity = isRetail ? Number(draft.qty).toLocaleString('en-PH',{maximumFractionDigits:2})+' '+draft.unit+(Number(draft.qty)!==1 && draft.unit!=='kg' ? 's' : '') :
       isFunding && draft.months ? draft.months + (draft.months === '1' ? ' month' : ' months') : draft?.qty;
-    const review = draft && `<article class="fb-review"><span class="fb-tag">${isRetail ? 'Retail Place' : p.kind}</span><h3>${escape(draft.title)}</h3>${photo ? `<img class="fb-photo-preview" alt="Photo for ${escape(draft.title)}" src="${photo}">` : ''}<span class="fb-muted">${priceLabel}</span><strong class="fb-big-price">${money(draft.price)}<small> / ${escape(draft.unit)}</small></strong>${draft.key === 'borrow' ? '' : `<div class="fb-review-line"><span>${isFunding ? 'Repayment term' : qtyLabel}</span><strong>${escape(quantity)}</strong></div>`}<div class="fb-review-line"><span>${placeLabel}</span><strong>${escape(draft.place)}</strong></div>${isRetail ? `<div class="fb-review-line"><span>Shop or stall</span><strong>${escape(draft.shop)}</strong></div><div class="fb-review-line"><span>Pickup point</span><strong>${escape(draft.pickup)}</strong></div>` : ''}${detail ? `<p>${escape(detail)}</p>` : ''}</article>
+    const review = draft && `<article class="fb-review"><span class="fb-tag">${isRetail ? 'Retail Place' : p.kind}</span><h3>${escape(draft.title)}</h3>${photo ? `<img class="fb-photo-preview" alt="Photo for ${escape(draft.title)}" src="${photo}">` : ''}<span class="fb-muted">${priceLabel}</span><strong class="fb-big-price">${money(draft.price)}<small> / ${escape(draft.unit)}</small></strong>${draft.key === 'borrow' ? '' : `<div class="fb-review-line"><span>${isFunding ? 'Repayment term' : qtyLabel}</span><strong>${escape(quantity)}</strong></div>`}<div class="fb-review-line"><span>${placeLabel}</span><strong>${escape(draft.place)}</strong></div>${isRetail ? `<div class="fb-review-line"><span>Shop or stall</span><strong>${escape(draft.shop)}</strong></div><div class="fb-review-line"><span>Pickup point</span><strong>${escape(draft.pickup)}</strong></div>` : ''}${detail ? `<p>${escape(detail)}</p>` : ''}${draft.destination ? `<p>Destination · ${escape(draft.destination)}</p>` : ''}${BuddyMedia.markup(draft.video)}</article>
       <div class="fb-actions"><button type="button" class="fb-secondary" data-back>${icon('edit',17)} Edit</button><button type="button" class="fb-primary" data-publish>${isRetail ? 'Post to Retail Place' : 'Post to market'}</button></div>`;
     container.innerHTML = `<section class="fb-screen"><header class="fb-page-head"><h1>Post to the market</h1><p>Benta o hanap? Let the community know.</p></header><div class="fb-panel fb-composer"><ol class="fb-steps" aria-label="Post progress">${['Choose','Details','Review'].map((s,i) => `<li class="${i+1 <= step ? 'fb-step-on' : ''}" ${i+1 === step ? 'aria-current="step"' : ''}><span>${i+1 < step ? icon('check',15) : i+1}</span>${s}</li>`).join('')}</ol><h2 tabindex="-1">${['What would you like to post?','Add your listing details','Ready to post?'][step-1]}</h2>${step === 3 ? `<p class="fb-publish-as">Posting as <b>${escape(api.profile().name)}</b> · ${escape(api.stateLabel())}</p>` : ''}${step === 1 ? `<div class="fb-choices">${choices}</div>` : step === 2 ? form : review}</div></section>`;
     const redraw = next => { write(storageKey, next); renderPost(container, true); };
@@ -370,6 +378,11 @@
           if (!field.value.trim()) { field.setCustomValidity('Please fill in this field.'); field.reportValidity(); return; }
         }
         const values = Object.fromEntries([...new FormData(formEl)].map(([k,v]) => [k,v.trim()]));
+        if (values.video && !BuddyMedia.parse(values.video)) {
+          formEl.elements.video.setCustomValidity(BuddyMedia.hint);
+          formEl.elements.video.reportValidity();
+          return;
+        }
         redraw({...draft, ...values, step:3});
       };
     }
@@ -381,6 +394,8 @@
       draft.id ||= 'post-' + (crypto.randomUUID?.() || Date.now());
       write(storageKey, draft);
       const item = {id:draft.id, role:api.role(), kind:p.kind, category:p.category, title:draft.title, price:Number(draft.price), unit:draft.unit, quantity, person:api.profile().name, place:draft.place, image:picture, detail};
+      if (draft.video) item.video = draft.video;
+      if (isLogistics) item.destination = draft.destination;
       if (isRetail) item.retail = {shop:draft.shop, pickup:draft.pickup};
       publish.textContent='Posting…';
       try {
@@ -406,7 +421,7 @@
   function counterparty(item) {
     if (api.isShared() || item.person !== profiles[api.role()].name) return {name:item.person, place:item.place};
     const otherRole = item.category === 'Capital' ? (api.role() === 'Investor' ? 'Farmer' : 'Investor') :
-      item.kind === 'Looking for' ? 'Seller' : (api.role() === 'Buyer' ? 'Farmer' : 'Buyer');
+      item.kind === 'Looking for' ? 'Seller' : (['Buyer','Transporter'].includes(api.role()) ? 'Farmer' : 'Buyer');
     return {name:profiles[otherRole].name, place:profiles[otherRole].place};
   }
   function makeThread(item) {
@@ -421,7 +436,7 @@
     const saved = read(chatKey(), null);
     if (Array.isArray(saved)) return saved;
     const all = api.listings().filter(item=>!item.ownerUid);
-    const preferred = {Farmer:'Buying',Buyer:'Selling',Investor:'Looking for',Seller:'Looking for'}[api.role()];
+    const preferred = {Farmer:'Buying',Transporter:'Selling',Buyer:'Selling',Investor:'Looking for',Seller:'Looking for'}[api.role()];
     const candidate = all.find(i => i.person !== profiles[api.role()].name && i.kind === preferred &&
       (api.role() !== 'Investor' || i.category === 'Capital') && (api.role() !== 'Seller' || i.category === 'Equipment')) ||
       all.find(i => i.person !== profiles[api.role()].name);
@@ -518,6 +533,7 @@
     };
   }
   async function openChat(item, draft = '', origin = null) {
+    if (api.observer()) return;
     if (!item.ownerUid) { openConversation(item,null,draft); return; }
     const uid = api.session().uid;
     if (item.ownerUid===uid) { api.go('chat'); return; }
@@ -542,10 +558,10 @@
     if(Number.isFinite(item.price)) chips.push(offer);
     const el = openDialog(thread.name, `<p class="fb-chat-place">${icon('pin',16)}${escape(thread.place)}<span>${shared?'Shared market':'Demo chat'}</span></p>
       <div class="fb-chat-listing"><span class="fb-tile">${icon(presetsForCategory(item.category))}</span><div><small>${item.retail ? 'Retail Place' : escape(item.kind)}</small><strong>${escape(item.title)}</strong></div><b>${Number.isFinite(item.price)?money(item.price):''}<small>${item.unit ? '/'+escape(item.unit):''}</small></b></div>
-      <details class="fb-listing-detail"><summary>Listing details ${item.quantity?'· '+escape(item.quantity):''}</summary><p>${escape(item.detail || item.title)}</p>${item.retail ? `<p><b>${escape(item.retail.shop)}</b> · Pickup · ${escape(item.retail.pickup)}, ${escape(item.place)}</p>` : ''}</details>
+      <details class="fb-listing-detail"><summary>Listing details ${item.quantity?'· '+escape(item.quantity):''}</summary><p>${escape(item.detail || item.title)}</p>${item.destination ? `<p>Route · ${escape(item.place)} → ${escape(item.destination)}</p>` : ''}${BuddyMedia.markup(item.video, 'Watch listing video')}${item.retail ? `<p><b>${escape(item.retail.shop)}</b> · Pickup · ${escape(item.retail.pickup)}, ${escape(item.place)}</p>` : ''}</details>
       <div class="fb-messages" aria-label="Chat messages" role="log" aria-live="polite" tabindex="0"></div>
       <div class="fb-chat-bottom"><div class="fb-replies" aria-label="Quick replies">${chips.map((chip,i) => `<button type="button" data-reply="${i}">${escape(chip)}</button>`).join('')}</div>
-      <form class="fb-send"><input aria-label="Your message" maxlength="700" placeholder="Type a message…" autocomplete="off" required><button class="fb-icon-btn" type="submit" aria-label="Send message">${icon('send',20)}</button></form></div>`, 'fb-chat-dialog', () => {
+      <form class="fb-send"><input aria-label="Your message" maxlength="700" placeholder="Message or video link…" autocomplete="off" required><button class="fb-icon-btn" type="submit" aria-label="Send message">${icon('send',20)}</button></form></div>`, 'fb-chat-dialog', () => {
       unsubscribe?.();
       const panel = document.querySelector('[data-fb-inbox]');
       if (panel) renderChat(panel.parentElement);
@@ -555,7 +571,7 @@
       const wrap = document.createElement('div');
       wrap.className = 'fb-message fb-' + (msg.side === 'me' ? 'me' : 'them');
       const label = msg.side === 'me' ? 'You' : thread.name;
-      wrap.innerHTML = `<span class="fb-sr">${escape(label)}</span><p>${escape(msg.text)}</p><time datetime="${new Date(msg.time).toISOString()}">${escape(shortTime(msg.time))}</time>`;
+      wrap.innerHTML = `<span class="fb-sr">${escape(label)}</span><p>${escape(msg.text)}</p>${BuddyMedia.markup(BuddyMedia.linkIn(msg.text))}<time datetime="${new Date(msg.time).toISOString()}">${escape(shortTime(msg.time))}</time>`;
       log.append(wrap);
     }
     for (const msg of thread.messages) addBubble(msg);
@@ -601,6 +617,7 @@
     el.querySelector('.fb-send').onsubmit = event => { event.preventDefault(); send(field.value); field.focus(); };
   }
   function presetsForCategory(category) {
+    if (category === 'Logistics') return 'truck';
     return {Crops:'crop',Equipment:'tractor',Inputs:'box',Capital:'coin',Livestock:'livestock'}[category] || 'crop';
   }
 

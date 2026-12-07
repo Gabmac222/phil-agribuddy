@@ -2,11 +2,15 @@
   'use strict';
   let shared;
   let startup;
-  const cloudConfigured = () => Boolean(window.FarmbookFirebaseConfig?.projectId && window.FarmbookFirebaseConfig?.apiKey);
+  const cloudConfigured = () => {
+    const config = window.FarmbookFirebaseConfig;
+    return Boolean(config?.projectId && config.apiKey && config.enabled !== false);
+  };
   function connection() {
     try {
       const saved = localStorage.getItem('farmbook.connection');
-      if (['device', 'emulator', 'cloud'].includes(saved)) return saved;
+      if (saved === 'cloud') return cloudConfigured() ? 'cloud' : 'device';
+      if (saved === 'device' || saved === 'emulator') return saved;
     } catch { /* Restricted storage can still use the default mode. */ }
     return cloudConfigured() ? 'cloud' : 'device';
   }
@@ -33,7 +37,7 @@
       }
       await startup;
       const config = mode === 'emulator' ? {
-        projectId: 'demo-farmbook', appId: 'farmbook-emulator', apiKey: 'demo-farmbook-emulator-key'
+        projectId: 'demo-phil-agribuddy', appId: 'phil-agribuddy-emulator', apiKey: 'demo-phil-agribuddy-emulator-key'
       } : window.FarmbookFirebaseConfig;
       shared = await window.createFarmbookSession(config, mode === 'emulator', {...callbacks, onAccount: () => { if (shared) report(); }}, () => report('error', 'Could not read shared data. Check the connection and database permissions.'));
       report('online', '');
@@ -48,7 +52,7 @@
     return shared;
   }
   window.FarmbookBackend = {
-    start, cloudConfigured, uid: () => shared?.uid() || '',
+    start, connection, cloudConfigured, uid: () => shared?.uid() || '',
     register: (email,password,profile) => requireSession().register(email,password,profile),
     signIn: (email,password) => requireSession().signIn(email,password),
     logout: () => requireSession().logout(),
@@ -61,6 +65,12 @@
     setAvailability: (item, available) => requireSession().setAvailability(item, available),
     openThread: (item, buyerName) => requireSession().openThread(item, buyerName),
     watchMessages: (id, onMessages, onError) => requireSession().watchMessages(id, onMessages, onError),
-    sendMessage: (id, text) => requireSession().sendMessage(id, text)
+    sendMessage: (id, text) => requireSession().sendMessage(id, text),
+    publishCommunity: post => requireSession().publishCommunity(post),
+    watchCommunity: (next, fail) => requireSession().watchCommunity(next, fail),
+    communityActivity: (id, note, liked) => requireSession().communityActivity(id, note, liked),
+    watchCommunityActivity: (id, next, fail) => requireSession().watchCommunityActivity(id, next, fail),
+    saveReview: (uid, threadId, rating) => requireSession().saveReview(uid, threadId, rating),
+    watchReviews: (uid, next, fail) => requireSession().watchReviews(uid, next, fail)
   };
 })();

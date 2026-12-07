@@ -49,7 +49,7 @@
 .ac-field + .ac-help {margin-top:-9px}
 .ac-roles {border:none;padding:0;margin:0;min-width:0}
 .ac-roles legend {margin:0 0 6px;padding:0;font-size:.925rem;font-weight:650}
-.ac-roles > div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.ac-roles > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 .ac-roles label {position:relative}
 .ac-roles input {position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .ac-roles span {
@@ -85,4 +85,3 @@
 .ac-status:empty {margin:0;padding:0}
 .ac-status:not(:empty) {margin:.65rem 0 0;border-radius:9px;padding:10px 12px;background:#eaf2e5;color:var(--ac-green)}
 .ac-status.ac-error {background:#fff0e9;color:#7c3525}
-@media(max-width:355px) {.ac-roles > div {grid-template-columns:repeat(2,minmax(0,1fr))}}

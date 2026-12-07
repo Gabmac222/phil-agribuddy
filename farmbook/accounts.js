@@ -1,9 +1,9 @@
 (() => {
   'use strict';
 
-  const roles = ['Farmer', 'Buyer', 'Seller', 'Investor'];
+  const roles = ['Farmer', 'Transporter', 'Buyer', 'Seller', 'Investor'];
   const headings = {
-    signin: 'Sign in to Farmbook', register: 'Create your account', reset: 'Reset your password',
+    signin: 'Sign in to Agri Buddy', register: 'Create your account', reset: 'Reset your password',
     account: 'Your account', profile: 'Your market profile', connection: 'Market connection'
   };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
@@ -73,10 +73,10 @@
     if (screen === 'signin' || screen === 'register') return guestForm(email);
     if (screen === 'account') return memberPanel();
     if (screen === 'profile') return `<form class="ac-form" data-submit="profile">${profileFields(account().profile || {...api.profile(),role:api.role()})}<button class="ac-button ac-primary" type="submit">Save profile</button></form>${link('Back to account','account')}`;
-    if (screen === 'reset') return `<p class="ac-intro">Enter the email you use for Farmbook. Look for the reset link in your inbox or spam folder.</p><form class="ac-form" data-submit="reset">${emailField(email || account()?.email)}<button class="ac-button ac-primary" type="submit">Send reset link</button></form>${link(member() ? 'Back to account' : 'Back to sign in', member() ? 'account' : 'signin')}`;
+    if (screen === 'reset') return `<p class="ac-intro">Enter the email you use for Agri Buddy. Look for the reset link in your inbox or spam folder.</p><form class="ac-form" data-submit="reset">${emailField(email || account()?.email)}<button class="ac-button ac-primary" type="submit">Send reset link</button></form>${link(member() ? 'Back to account' : 'Back to sign in', member() ? 'account' : 'signin')}`;
     const mode = api.session()?.mode;
     if (mode === 'connecting') return '<p class="ac-intro" role="status">Connecting to the market…</p>';
-    return `<p class="ac-intro">${mode === 'local' ? 'This device is in practice mode. Choose Shared Farmbook market in connection settings to register or sign in.' : 'The shared market is unavailable. Check your internet connection and reconnect.'}</p>${button('Connection settings','settings',true)}`;
+    return `<p class="ac-intro">${mode === 'local' ? 'This device is in practice mode. Choose Shared Agri Buddy market in connection settings to register or sign in.' : 'The shared market is unavailable. Check your internet connection and reconnect.'}</p>${button('Connection settings','settings',true)}`;
   }
   function draw(destination, email = '', focus = true) {
     if (!dialog?.open) return;

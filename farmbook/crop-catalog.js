@@ -20,7 +20,7 @@
     ]
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports=catalog; return; }
-  const endpoint='https://gabmac222.github.io/UDDR1-FARMBOOK/api/v1/crops.json';
+  const endpoint='https://gabmac222.github.io/phil-agribuddy/api/v1/crops.json';
   const norm = text => String(text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   let crops=catalog.crops, requested=false;
   function match(text) {

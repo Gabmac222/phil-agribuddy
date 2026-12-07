@@ -4,8 +4,8 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@drawable/ic_farmbook"
-        android:label="UDDR1-FARMBOOK"
+        android:icon="@drawable/agri_buddy"
+        android:label="Agri Buddy"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".FarmbookActivity" android:exported="true" android:windowSoftInputMode="adjustResize">

@@ -5,6 +5,15 @@ service cloud.firestore {
     function bounded(text, maxLen) { return text is string && text.size() > 0 && text.size() <= maxLen; }
     function listing(id) { return get(/databases/$(database)/documents/farmbookListings/$(id)).data; }
     function thread(id) { return get(/databases/$(database)/documents/farmbookThreads/$(id)).data; }
+    function canInteract() {
+      return signedIn() && (
+        !exists(/databases/$(database)/documents/farmbookProfiles/$(request.auth.uid))
+        || get(/databases/$(database)/documents/farmbookProfiles/$(request.auth.uid)).data.role != 'Observer');
+    }
+    function videoLink(data) {
+      return !('video' in data) || (data.video is string && data.video.size() <= 500
+        && (data.video == '' || data.video.matches('https://[^ ]+')));
+    }
     function member(data) { return signedIn() && request.auth.uid in data.members; }
     function validRetail(data) {
       return !('retail' in data) ||
@@ -20,27 +29,39 @@ service cloud.firestore {
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name','place','role'])
         && bounded(request.resource.data.name,60) && bounded(request.resource.data.place,48)
-        && request.resource.data.role in ['Farmer','Buyer','Seller','Investor'];
+        && request.resource.data.role in ['Farmer','Buyer','Seller','Investor','Transporter','Observer'];
     }
 
     match /farmbookListings/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && id.matches('post-[A-Za-z0-9-]{1,70}')
-        && request.resource.data.keys().hasOnly(['title','category','kind','price','unit','quantity','place','person','role','image','detail','ownerUid','createdAt','retail','hasPhoto'])
-        && validRetail(request.resource.data)
+      allow create: if canInteract() && id.matches('post-[A-Za-z0-9-]{1,70}')
+        && request.resource.data.keys().hasOnly(['title','category','kind','price','unit','quantity','place','person','role','image','detail','ownerUid','createdAt','retail','hasPhoto','transport','video','destination'])
+        && validRetail(request.resource.data) && videoLink(request.resource.data)
+        && (request.resource.data.category == 'Logistics'
+          ? bounded(request.resource.data.destination,48)
+            && request.resource.data.unit in ['trip','kg','day']
+            && ((request.resource.data.role == 'Transporter' && request.resource.data.kind == 'Selling')
+              || (request.resource.data.role == 'Farmer' && request.resource.data.kind == 'Looking for'))
+          : !('destination' in request.resource.data) && request.resource.data.unit != 'trip')
+        && (!('transport' in request.resource.data) || (
+          request.resource.data.category != 'Capital'
+          && request.resource.data.transport in ['pickup','delivery','both']
+          && (!('retail' in request.resource.data) || request.resource.data.transport != 'delivery')))
         && (!('hasPhoto' in request.resource.data) || (request.resource.data.hasPhoto == true
           && existsAfter(/databases/$(database)/documents/farmbookListings/$(id)/photos/preview)))
         && request.resource.data.ownerUid == request.auth.uid && request.resource.data.createdAt == request.time
-        && request.resource.data.category in ['Crops','Equipment','Livestock','Capital','Inputs']
-        && request.resource.data.role in ['Farmer','Buyer','Seller','Investor']
+        && request.resource.data.category in ['Crops','Equipment','Livestock','Capital','Inputs','Logistics']
+        && request.resource.data.role in ['Farmer','Buyer','Seller','Investor','Transporter']
+        && (request.resource.data.role != 'Transporter' ||
+          (request.resource.data.kind == 'Buying' && request.resource.data.category == 'Crops') || request.resource.data.category == 'Logistics')
         && request.resource.data.kind in ['Selling','Buying','For rent','Looking for','Funding']
         && request.resource.data.price is number && request.resource.data.price > 0 && request.resource.data.price < 10000000000
         && bounded(request.resource.data.title,65) && bounded(request.resource.data.person,60)
         && bounded(request.resource.data.place,48) && bounded(request.resource.data.quantity,32)
-        && request.resource.data.unit in ['kg','day','loan','sack','piece','head','jar','bundle','lot']
+        && request.resource.data.unit in ['kg','day','loan','sack','piece','head','jar','bundle','lot','trip']
         && request.resource.data.detail is string && request.resource.data.detail.size() <= 300
         && (request.resource.data.image == '' || request.resource.data.image.matches('assets/[a-zA-Z0-9_-]{1,40}[.]webp'));
-      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+      allow update: if canInteract() && resource.data.ownerUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed'])
         && request.resource.data.closed is bool;
       match /photos/preview {
@@ -54,11 +75,57 @@ service cloud.firestore {
           && request.resource.data.jpeg.toHexString().matches('(?i)ffd8ff.*ffd9');
       }
     }
+    match /buddyPosts/{postId} {
+      allow read: if signedIn();
+      allow create: if canInteract()
+        && request.resource.data.keys().hasOnly(['authorUid','name','body','video','createdAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && bounded(request.resource.data.name,60) && bounded(request.resource.data.body,1000)
+        && videoLink(request.resource.data);
+
+      match /activity/{activityId} {
+        allow read: if signedIn();
+        allow create: if canInteract()
+          && exists(/databases/$(database)/documents/buddyPosts/$(postId))
+          && request.resource.data.authorUid == request.auth.uid
+          && (validLike() || (request.resource.data.kind == 'comment'
+            && request.resource.data.keys().hasOnly(['authorUid','kind','name','body','createdAt'])
+            && bounded(request.resource.data.name,60) && bounded(request.resource.data.body,500)
+            && request.resource.data.createdAt == request.time));
+        function validLike() {
+          return activityId == 'like-' + request.auth.uid && request.resource.data.kind == 'like'
+            && request.resource.data.keys().hasOnly(['authorUid','kind']);
+        }
+        allow update: if canInteract() && validLike()
+          && resource.data.kind == 'like' && resource.data.authorUid == request.auth.uid
+          && request.resource.data == resource.data;
+        allow delete: if canInteract() && activityId == 'like-' + request.auth.uid
+          && resource.data.kind == 'like' && resource.data.authorUid == request.auth.uid;
+      }
+    }
+
+    match /buddyFarmerRatings/{farmerUid}/reviews/{reviewerUid} {
+      allow read: if signedIn();
+      allow create, update: if canInteract()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.uid == reviewerUid && reviewerUid != farmerUid
+        && request.resource.data.keys().hasOnly(['stars','name','body','threadId','createdAt'])
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.createdAt == request.time && bounded(request.resource.data.name,60)
+        && request.resource.data.body is string && request.resource.data.body.size() <= 500
+        && eligible();
+      function eligible() {
+        let chat = thread(request.resource.data.threadId);
+        return chat.ownerUid == farmerUid && chat.buyerUid == reviewerUid;
+      }
+    }
+
     match /farmbookThreads/{id} {
       // The buyer can look up the deterministic thread before its first creation.
       allow get: if signedIn() && (id.matches('post-[A-Za-z0-9-]+~' + request.auth.uid) || member(resource.data));
       allow list: if member(resource.data);
-      allow create: if signedIn()
+      allow create: if canInteract()
         && request.resource.data.keys().hasOnly(['listingId','title','ownerUid','ownerName','buyerUid','buyerName','members','updatedAt'])
         && request.resource.data.buyerUid == request.auth.uid && request.resource.data.ownerUid != request.auth.uid
         && request.resource.data.listingId.matches('post-[A-Za-z0-9-]{1,70}')
@@ -73,7 +140,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       match /messages/{messageId} {
         allow read: if member(thread(id));
-        allow create: if member(thread(id)) && request.resource.data.keys().hasOnly(['senderUid','text','sentAt'])
+        allow create: if canInteract() && member(thread(id)) && request.resource.data.keys().hasOnly(['senderUid','text','sentAt'])
           && request.resource.data.senderUid == request.auth.uid && bounded(request.resource.data.text,1000)
           && request.resource.data.sentAt == request.time;
       }

@@ -1,4 +1,4 @@
-name: Refresh official prices and publish Farmbook Pages
+name: Refresh official prices and publish Agri Buddy Pages
 on:
   push:
     branches: [main]

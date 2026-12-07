@@ -13,14 +13,14 @@ setLogLevel('silent');
 test('two members can negotiate a shared listing and keep messages private', async t => {
   const clients = [];
   async function client(name, signIn=true) {
-    const app = initializeApp({projectId:'demo-farmbook', apiKey:'demo-farmbook-emulator-key'}, name);
+    const app = initializeApp({projectId:'demo-phil-agribuddy', apiKey:'demo-phil-agribuddy-emulator-key'}, name);
     clients.push(app);
     const auth = getAuth(app);
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings:true});
     const db = getFirestore(app);
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
     if (signIn) await signInAnonymously(auth);
-    return {db, uid:auth.currentUser?.uid};
+    return {db, auth, uid:auth.currentUser?.uid};
   }
   t.after(async () => { await Promise.all(clients.map(deleteApp)); });
   const [owner,buyer,other,guest] = await Promise.all([client('owner'),client('buyer'),client('other'),client('guest',false)]);
@@ -87,9 +87,13 @@ test('two members can negotiate a shared listing and keep messages private', asy
   await setDoc(doc(owner.db,retailPath),{...listing,retail:shop});
   assert.deepEqual((await getDoc(doc(buyer.db,retailPath))).data().retail,shop);
   const invalidRetail=doc(owner.db,'farmbookListings','post-'+crypto.randomUUID());
-  for (const bad of [{retail:{shop:'Stall'}},{retail:{...shop,pickup:''}},{role:'Buyer'},{kind:'Buying'},{unit:'loan'}]) {
+  for (const bad of [{retail:{shop:'Stall'}},{retail:{...shop,pickup:''}},{role:'Buyer'},{kind:'Buying'},{unit:'loan'},{transport:'delivery'}]) {
     await assert.rejects(setDoc(invalidRetail,{...listing,retail:shop,...bad}),{code:'permission-denied'});
   }
+  const transportListing = 'farmbookListings/post-' + crypto.randomUUID();
+  await assert.rejects(setDoc(doc(owner.db,transportListing),{...listing,transport:'other'}),{code:'permission-denied'});
+  await setDoc(doc(owner.db,transportListing),{...listing,transport:'both'});
+  assert.equal((await getDoc(doc(buyer.db,transportListing))).data().transport,'both');
   assert.equal((await getDoc(doc(buyer.db,path))).data().title, 'Ube');
   await assert.rejects(getDoc(doc(guest.db,path)), {code:'permission-denied'});
   await assert.rejects(setDoc(doc(other.db,path), {...listing,price:1}), {code:'permission-denied'});
@@ -112,12 +116,49 @@ test('two members can negotiate a shared listing and keep messages private', asy
   assert.equal((await getDocs(query(collection(owner.db,'farmbookThreads'),where('members','array-contains',owner.uid)))).size,1);
   await assert.rejects(getDoc(doc(other.db,messagePath)), {code:'permission-denied'});
   await assert.rejects(setDoc(doc(other.db,threadPath,'messages','third'),{senderUid:other.uid,text:'Hello',sentAt:serverTimestamp()}), {code:'permission-denied'});
+  await t.test('community, hauling, observer permissions and one rating per buyer', async () => {
+    const denied = {code:'permission-denied'};
+    const postPath = 'buddyPosts/' + crypto.randomUUID();
+    const post = {authorUid:owner.uid,name:'Test grower',body:'Farm update',video:'https://youtu.be/aqz-KE-bpKQ',createdAt:serverTimestamp()};
+    await setDoc(doc(owner.db,postPath),post);
+    assert.equal((await getDoc(doc(buyer.db,postPath))).data().video,post.video);
+    await assert.rejects(getDoc(doc(guest.db,postPath)),denied);
+    const likePath = postPath+'/activity/like-'+buyer.uid;
+    await setDoc(doc(buyer.db,likePath),{kind:'like',authorUid:buyer.uid});
+    await assert.rejects(deleteDoc(doc(other.db,likePath)),denied);
+    await deleteDoc(doc(buyer.db,likePath));
+    const comment = {kind:'comment',authorUid:buyer.uid,name:'Test buyer',body:'Thanks!',createdAt:serverTimestamp()};
+    await setDoc(doc(buyer.db,postPath,'activity','comment'),comment);
+
+    const hauling = {...listing,title:'Farm hauling',category:'Logistics',role:'Transporter',unit:'trip',destination:'Urdaneta'};
+    const route = doc(owner.db,'farmbookListings','post-'+crypto.randomUUID());
+    await assert.rejects(setDoc(route,{...hauling,destination:''}),denied);
+    await setDoc(route,hauling);
+    assert.equal((await getDoc(doc(buyer.db,route.path))).data().destination,'Urdaneta');
+
+    const reviewPath = ['buddyFarmerRatings',owner.uid,'reviews',buyer.uid];
+    const review = {stars:5,name:'Test buyer',body:'On time.',threadId,createdAt:serverTimestamp()};
+    await assert.rejects(setDoc(doc(buyer.db,...reviewPath),review),denied);
+    await linkWithCredential(buyer.auth.currentUser,EmailAuthProvider.credential(crypto.randomUUID()+'@example.invalid',crypto.randomUUID()));
+    await buyer.auth.currentUser.getIdToken(true);
+    await assert.rejects(setDoc(doc(buyer.db,...reviewPath),{...review,threadId:'missing'}),denied);
+    await assert.rejects(setDoc(doc(buyer.db,...reviewPath),{...review,stars:6}),denied);
+    await setDoc(doc(buyer.db,...reviewPath),review);
+    await setDoc(doc(buyer.db,...reviewPath),{...review,stars:4});
+    assert.equal((await getDocs(collection(owner.db,'buddyFarmerRatings',owner.uid,'reviews'))).size,1);
+    assert.equal((await getDoc(doc(owner.db,...reviewPath))).data().stars,4);
+
+    await setDoc(doc(buyer.db,'farmbookProfiles',buyer.uid),{name:'Test observer',place:'Bayambang',role:'Observer'});
+    assert.equal((await getDoc(doc(buyer.db,postPath))).exists(),true);
+    await assert.rejects(setDoc(doc(buyer.db,postPath,'activity','observer'),comment),denied);
+    await assert.rejects(setDoc(doc(buyer.db,...reviewPath),review),denied);
+  });
 });
 
 test('guest upgrade, verification, private profiles and password recovery across devices', async t => {
   const clients = [];
   function client() {
-    const app = initializeApp({projectId:'demo-farmbook',apiKey:'demo-farmbook-emulator-key'}, crypto.randomUUID());
+    const app = initializeApp({projectId:'demo-phil-agribuddy',apiKey:'demo-phil-agribuddy-emulator-key'}, crypto.randomUUID());
     clients.push(app);
     const auth = getAuth(app);
     connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
@@ -131,14 +172,18 @@ test('guest upgrade, verification, private profiles and password recovery across
   const {uid} = owner.auth.currentUser;
   const id = 'post-' + crypto.randomUUID();
   const listing = doc(owner.db,'farmbookListings',id);
-  await setDoc(listing,{ownerUid:uid,title:'Need bigas',kind:'Buying',category:'Crops',role:'Buyer',price:60,unit:'kg',quantity:'100 kg',place:'Quezon City',person:'Test buyer',detail:'',image:'',createdAt:serverTimestamp()});
+  const request = {ownerUid:uid,title:'Need bigas',kind:'Buying',category:'Crops',role:'Transporter',price:60,unit:'kg',quantity:'100 kg',place:'Quezon City',person:'Test buyer',detail:'',image:'',createdAt:serverTimestamp()};
+  await setDoc(listing, request);
+  assert.equal((await getDoc(doc(other.db,'farmbookListings',id))).data().role,'Transporter');
+  const invalidListing = doc(owner.db,'farmbookListings','post-'+crypto.randomUUID());
+  await assert.rejects(setDoc(invalidListing,{...request,kind:'Selling'}),{code:'permission-denied'});
   const email = crypto.randomUUID()+'@example.invalid';
   const password = crypto.randomUUID();
   const newPassword = crypto.randomUUID();
   await linkWithCredential(owner.auth.currentUser,EmailAuthProvider.credential(email,password));
   assert.equal(owner.auth.currentUser.uid,uid);
   assert.equal(owner.auth.currentUser.isAnonymous,false);
-  const profile = {name:'Test buyer',place:'Quezon City',role:'Buyer'};
+  const profile = {name:'Test buyer',place:'Quezon City',role:'Transporter'};
   const profilePath = 'farmbookProfiles/'+uid;
   await setDoc(doc(owner.db,profilePath),profile);
   await assert.rejects(getDoc(doc(other.db,profilePath)),{code:'permission-denied'});
@@ -149,7 +194,7 @@ test('guest upgrade, verification, private profiles and password recovery across
   await assert.rejects(updateDoc(doc(owner.db,profilePath),{place:'x'.repeat(49)}),{code:'permission-denied'});
   // The emulator intercepts both email types. Only read the codes in process memory.
   async function localCode(type) {
-    const response = await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-farmbook/oobCodes');
+    const response = await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-phil-agribuddy/oobCodes');
     assert.equal(response.status,200);
     const data = await response.json();
     const action = data.oobCodes.find(row => row.email === email && row.requestType === type);

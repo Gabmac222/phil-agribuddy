@@ -28,7 +28,7 @@ async function actor(browser, role, name, place) {
   await ctx.route('**/*',route=>{
     const url = new URL(route.request().url());
     if (url.hostname==='127.0.0.1') return route.continue();
-    if (url.href==='https://gabmac222.github.io/UDDR1-FARMBOOK/api/v1/prices.json') {
+    if (url.href==='https://gabmac222.github.io/phil-agribuddy/api/v1/prices.json') {
       return route.fulfill({json:savedPrices,headers:{'Access-Control-Allow-Origin':'*'}});
     }
     return route.abort();

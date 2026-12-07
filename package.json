@@ -1,6 +1,6 @@
 {
-  "name": "uddr1-farmbook",
-  "version": "0.7.1",
+  "name": "phil-agribuddy",
+  "version": "0.8.1",
   "private": true,
   "scripts": {
     "start": "node scripts/preview.mjs",

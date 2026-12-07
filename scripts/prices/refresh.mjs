@@ -5,7 +5,7 @@ import {fetchPsa} from './psa.mjs';
 import prices from '../../farmbook/prices.js';
 
 const bundled = new URL('../../farmbook/price-snapshot.js', import.meta.url);
-const live = 'https://gabmac222.github.io/UDDR1-FARMBOOK/api/v1/prices.json';
+const live = 'https://gabmac222.github.io/phil-agribuddy/api/v1/prices.json';
 const agencies = {psa:fetchPsa, da:fetchDa};
 
 function seriesKey(row) {

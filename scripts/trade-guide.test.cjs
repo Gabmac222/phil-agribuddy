@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {baseline, catalog, validate, forListing} = require('../farmbook/trade-guide.js');
 const code = fs.readFileSync(require.resolve('../farmbook/trade-guide.js'),'utf8');
-const endpoint = 'https://gabmac222.github.io/UDDR1-FARMBOOK/api/v1/trade-guide.json';
+const endpoint = 'https://gabmac222.github.io/phil-agribuddy/api/v1/trade-guide.json';
 
 test('all selections use two distinct questions from the corresponding scenario', () => {
   assert.ok(validate(baseline));
