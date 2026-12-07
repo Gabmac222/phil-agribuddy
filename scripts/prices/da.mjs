@@ -55,13 +55,22 @@ export function parseDaReport(text, report) {
   if (!/agri[- ]fishery commodities except egg[s]?\s*:\s*pesos? per (?:kg|kilogram)/i.test(text)) {
     throw new Error('DA Ilocos peso-per-kilogram unit note is missing.');
   }
+  const retailPage = /DAILY PRICE INDEX\s+Ilocos Region\s*\(/i;
+  const cover = pages[0];
+  const datedCover = !retailPage.test(cover) && /^\s*DEPARTMENT OF AGRICULTURE\s+REGIONAL FIELD OFFICE I\s+DAILY PRICE INDEX\s*\(/i.test(cover)
+    && reportDate(cover.slice(0, 420)) === report.date;
   const rows = [], found = new Set();
+  let observationDate;
   for (const page of pages) {
     // The file includes a cover and unrelated product groups. Use only dated retail tables.
-    if (!/DAILY PRICE INDEX\s+Ilocos Region\s*\(/i.test(page)) continue;
-    if (reportDate(page.slice(0, 420)) !== report.date || !/PREVAILING RETAIL/i.test(page)) {
+    if (!retailPage.test(page)) continue;
+    const date = reportDate(page.slice(0, 420));
+    // A later bulletin can carry forward the previous market day's tables.
+    if (!date || date > report.date || (!datedCover && date !== report.date)
+        || (observationDate && date !== observationDate) || !/PREVAILING RETAIL/i.test(page)) {
       throw new Error('DA Ilocos report date or retail table header differs from the archive.');
     }
+    observationDate = date;
     let section;
     for (const line of page.split(/\r?\n/)) {
       const clean = line.trim();
@@ -87,7 +96,7 @@ export function parseDaReport(text, report) {
       if (price <= 0 || cells.length > 1) throw new Error('Invalid DA Ilocos retail price row.');
       rows.push({commodity, label, grade:[variety, ...cells].filter(Boolean).join(' · '),
         area:'Ilocos Region', level:'region', priceType:'retail', statistic:'prevailing',
-        unit:'kg', price, periodStart:report.date, periodEnd:report.date, sourceUrl:report.url});
+        unit:'kg', price, periodStart:observationDate, periodEnd:observationDate, sourceUrl:report.url});
     }
   }
   // Recognize the three core groups even if a seasonal product is unavailable.

@@ -29,6 +29,17 @@ test('reads the current retail price, records grade and skips unavailable or imp
   assert.equal(rows[0].grade,'Local, well-milled · 1-19% bran streak/kg');
 });
 
+test('uses the retail observation date when an authenticated Ilocos cover republishes older tables', () => {
+  const next = {...report,date:'2026-12-06',url:report.url.replace('-03-','-06-')};
+  const cover = 'DEPARTMENT OF AGRICULTURE\nREGIONAL FIELD OFFICE I\nDAILY PRICE INDEX\n(SUNDAY, DECEMBER 06, 2026)\f';
+  const rows = parseDaReport(cover + sample,next);
+  assert.equal(rows.length,4);
+  assert.ok(rows.every(row=>row.periodStart===report.date && row.periodEnd===report.date && row.sourceUrl===next.url));
+  assert.throws(()=>parseDaReport(cover.replace('DECEMBER 06','DECEMBER 05') + sample,next),/differs/);
+  assert.throws(()=>parseDaReport(cover + sample.replace('December 03','December 07'),next),/differs/);
+  assert.throws(()=>parseDaReport(cover + sample.replace('December 03','December 04'),next),/differs/);
+});
+
 test('rejects contradictory dates, changed units, misaligned or duplicated columns and incomplete reports', () => {
   for (const [needle,replacement] of [
     ['December 03','November 03'], ['except egg: peso per kg','per crate'],
