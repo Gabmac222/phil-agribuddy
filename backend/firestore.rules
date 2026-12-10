@@ -36,10 +36,18 @@ service cloud.firestore {
         && request.resource.data.role in ['Farmer','Buyer','Seller','Investor','Transporter','Observer'];
     }
 
+    match /farmbookProPlans/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow create: if canNegotiate() && request.auth.uid == uid
+        && get(/databases/$(database)/documents/farmbookProfiles/$(uid)).data.role == 'Farmer'
+        && request.resource.data.keys().hasOnly(['status','requestedAt'])
+        && request.resource.data.status == 'requested' && request.resource.data.requestedAt == request.time;
+    }
+
     match /farmbookListings/{id} {
       allow read: if signedIn();
       allow create: if canInteract() && id.matches('post-[A-Za-z0-9-]{1,70}')
-        && request.resource.data.keys().hasOnly(['title','category','kind','price','unit','quantity','place','person','role','image','detail','ownerUid','createdAt','retail','hasPhoto','transport','video','destination'])
+        && request.resource.data.keys().hasOnly(['title','category','kind','price','unit','quantity','place','person','role','image','detail','ownerUid','createdAt','retail','hasPhoto','hasVideo','transport','video','destination'])
         && validRetail(request.resource.data) && videoLink(request.resource.data)
         && (request.resource.data.category == 'Logistics'
           ? bounded(request.resource.data.destination,48)
@@ -53,6 +61,9 @@ service cloud.firestore {
           && (!('retail' in request.resource.data) || request.resource.data.transport != 'delivery')))
         && (!('hasPhoto' in request.resource.data) || (request.resource.data.hasPhoto == true
           && existsAfter(/databases/$(database)/documents/farmbookListings/$(id)/photos/preview)))
+        && (!('hasVideo' in request.resource.data) || (request.resource.data.hasVideo == true
+          && !('video' in request.resource.data)
+          && existsAfter(/databases/$(database)/documents/farmbookListings/$(id)/videos/clip)))
         && request.resource.data.ownerUid == request.auth.uid && request.resource.data.createdAt == request.time
         && request.resource.data.category in ['Crops','Equipment','Livestock','Capital','Inputs','Logistics']
         && request.resource.data.role in ['Farmer','Buyer','Seller','Investor','Transporter']
@@ -77,6 +88,21 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['jpeg']) && request.resource.data.jpeg is bytes
           && request.resource.data.jpeg.size() >= 5 && request.resource.data.jpeg.size() <= 49152
           && request.resource.data.jpeg.toHexString().matches('(?i)ffd8ff.*ffd9');
+      }
+      match /videos/clip {
+        allow get: if signedIn();
+        allow create: if canNegotiate()
+          && !exists(/databases/$(database)/documents/farmbookListings/$(id))
+          && getAfter(/databases/$(database)/documents/farmbookListings/$(id)).data.ownerUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/farmbookListings/$(id)).data.hasVideo == true
+          && validClip(request.resource.data);
+
+        function validClip(data) {
+          return data.keys().hasOnly(['type','bytes']) && data.bytes is bytes
+            && data.bytes.size() >= 16 && data.bytes.size() <= 768000
+            && ((data.type == 'video/mp4' && data.bytes.toHexString().matches('(?i).{8}66747970.*'))
+              || (data.type == 'video/webm' && data.bytes.toHexString().matches('(?i)1a45dfa3.{0,496}7765626d.*')));
+        }
       }
     }
     match /buddyPosts/{postId} {
@@ -145,7 +171,7 @@ service cloud.firestore {
         && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
           || (canNegotiate()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt','deal'])
-            && validDeal()));
+            && (validDeal() || validDelivery())));
       function validDeal() {
         let previous = resource.data.get('deal', {});
         let next = request.resource.data.deal;
@@ -159,6 +185,27 @@ service cloud.firestore {
             && next.diff(previous).affectedKeys().hasOnly(['status'])
             && (previous.by == request.auth.uid ? next.status == 'withdrawn' : next.status in ['accepted','declined'])
             && (next.status != 'accepted' || listing(resource.data.listingId).get('closed',false) == false));
+      }
+      function validDelivery() {
+        let before = resource.data.get('deal', {});
+        let after = request.resource.data.deal;
+        let next = after.get('delivery', {});
+        let previous = before.get('delivery', {}).get('status', '');
+        return before.get('status','') == 'accepted'
+          && after.diff(before).affectedKeys().hasOnly(['delivery'])
+          && next.keys().hasOnly(['status','updatedAt']) && next.updatedAt == request.time
+          && ((previous == '' && next.status == 'scheduled')
+            || (previous == 'scheduled' && next.status == 'picked-up')
+            || (previous == 'picked-up' && next.status == 'in-transit')
+            || (previous == 'in-transit' && next.status == 'delivered'))
+          && deliveryTransporter();
+      }
+      function deliveryTransporter() {
+        let route = listing(resource.data.listingId);
+        return route.category == 'Logistics' && (route.kind == 'Selling'
+          ? resource.data.ownerUid == request.auth.uid
+          : route.kind == 'Looking for' && resource.data.buyerUid == request.auth.uid
+            && get(/databases/$(database)/documents/farmbookProfiles/$(request.auth.uid)).data.role == 'Transporter');
       }
       match /messages/{messageId} {
         allow read: if member(thread(id));

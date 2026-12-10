@@ -5,7 +5,7 @@ import {
   sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signOut
 } from 'firebase/auth';
 import {
-  Bytes, collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getFirestore, limit, onSnapshot,
+  Bytes, collection, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getDocsFromServer, getFirestore, limit, onSnapshot,
   orderBy, query, runTransaction, serverTimestamp, setDoc, where
 } from 'firebase/firestore';
 
@@ -13,6 +13,7 @@ const toMillis = value => value?.toMillis() || 0;
 const row = snapshot => ({ ...snapshot.data({serverTimestamps: 'estimate'}), id: snapshot.id });
 const jpegPrefix = 'data:image/jpeg;base64,';
 const photoLimit = 48 * 1024;
+const videoLimit = 750 * 1024;
 
 function photoBytes(url) {
   if (url === undefined || url === null || url === '') return null;
@@ -25,6 +26,24 @@ function photoBytes(url) {
   const raw = bytes.toUint8Array();
   if (raw.length < 5 || raw.length > photoLimit || raw[raw.length-2] !== 255 || raw[raw.length-1] !== 217) throw invalid();
   return bytes;
+}
+
+function videoType(bytes) {
+  if (bytes.length < 16 || bytes.length > videoLimit) return '';
+  const header = String.fromCharCode(...bytes.subarray(0, 256));
+  if (header.slice(4,8) === 'ftyp') return 'video/mp4';
+  if (header.startsWith('\x1a\x45\xdf\xa3') && header.includes('webm',4)) return 'video/webm';
+  return '';
+}
+
+async function prepareVideo(file) {
+  if (!file) return null;
+  const invalid = () => Object.assign(new Error('Choose an MP4 or WebM clip up to 750 KiB.'), {code:'invalid-video'});
+  if (file.size < 16 || file.size > videoLimit) throw invalid();
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const type = videoType(raw);
+  if (!type) throw invalid();
+  return {type, bytes:Bytes.fromUint8Array(raw)};
 }
 
 function validProfile(input) {
@@ -122,6 +141,28 @@ async function createSession(config, emulator, callbacks, reportReadError) {
   if (!user().isAnonymous) await loadProfile();
   const listings = collection(db, 'farmbookListings');
   const threads = collection(db, 'farmbookThreads');
+  const proRef = doc(db, 'farmbookProPlans', memberUid);
+
+  async function readFarmPro() {
+    user();
+    const status = (await getDocFromServer(proRef)).data()?.status;
+    user();
+    if (status !== 'active') return {status};
+    const owned = await getDocsFromServer(query(listings, where('ownerUid', '==', memberUid)));
+    user();
+    return {status, listings:owned.docs.map(row)};
+  }
+
+  function requestFarmPro() {
+    user();
+    return runTransaction(db, async tx => {
+      const plan = await tx.get(proRef);
+      user();
+      if (plan.exists()) return plan.data().status;
+      tx.set(proRef, {status:'requested', requestedAt:serverTimestamp()});
+      return 'requested';
+    });
+  }
 
   // Wait for a server-confirmed read before enabling shared writes.
   await new Promise((resolve, reject) => {
@@ -142,12 +183,15 @@ async function createSession(config, emulator, callbacks, reportReadError) {
     callbacks.onThreads?.(list.sort((a,b) => b.updatedAt - a.updatedAt));
   }, reportReadError);
 
-  async function createListing(item, photoDataUrl) {
-    const ownerUid = user().uid;
-    const photo = photoBytes(photoDataUrl);
+  async function createListing(item, photoDataUrl, videoFile) {
+    user();
     if (!/^post-[A-Za-z0-9-]{1,70}$/.test(item.id)) throw new Error('Invalid listing ID.');
+    const photo = photoBytes(photoDataUrl), video = await prepareVideo(videoFile);
+    const ownerUid = user().uid;
+    if (video && item.video) throw new Error('Choose a video upload or a link.');
     const ref = doc(listings, item.id);
     const preview = doc(ref, 'photos', 'preview');
+    const clip = doc(ref, 'videos', 'clip');
     const fields = Object.fromEntries(['title','category','kind','price','unit','quantity','place','person','role','image','detail'].map(key => [key, item[key] ?? '']));
     for (const key of ['video','destination']) {
       if (item[key]) fields[key] = item[key];
@@ -157,6 +201,7 @@ async function createSession(config, emulator, callbacks, reportReadError) {
       if (existing.exists()) {
         const previous = existing.data();
         if (previous.ownerUid !== ownerUid || (previous.hasPhoto === true) !== Boolean(photo) ||
+            (previous.hasVideo === true) !== Boolean(video) ||
             Object.keys(fields).some(key => fields[key] !== previous[key]) ||
             item.transport !== previous.transport ||
             item.retail?.shop !== previous.retail?.shop || item.retail?.pickup !== previous.retail?.pickup) {
@@ -165,6 +210,12 @@ async function createSession(config, emulator, callbacks, reportReadError) {
         if (photo && !(await tx.get(preview)).data()?.jpeg?.isEqual(photo)) {
           throw new Error('A different photo already uses this listing ID.');
         }
+        if (video) {
+          const stored = (await tx.get(clip)).data();
+          if (stored?.type !== video.type || !stored?.bytes?.isEqual(video.bytes)) {
+            throw new Error('A different video already uses this listing ID.');
+          }
+        }
       } else {
         const data = {...fields, ownerUid, createdAt:serverTimestamp()};
         if (item.transport) data.transport = item.transport;
@@ -172,6 +223,10 @@ async function createSession(config, emulator, callbacks, reportReadError) {
         if (photo) {
           data.hasPhoto = true;
           tx.set(preview, {jpeg:photo});
+        }
+        if (video) {
+          data.hasVideo = true;
+          tx.set(clip, video);
         }
         tx.set(ref, data);
       }
@@ -186,6 +241,18 @@ async function createSession(config, emulator, callbacks, reportReadError) {
     user();
     const jpeg = snapshot.data()?.jpeg;
     return jpeg instanceof Bytes ? jpegPrefix + jpeg.toBase64() : null;
+  }
+
+  async function readListingVideo(id) {
+    user();
+    if (!/^post-[A-Za-z0-9-]{1,70}$/.test(id)) return null;
+    const snapshot = await getDocFromServer(doc(listings, id, 'videos', 'clip'));
+    user();
+    const clip = snapshot.data();
+    if (!(clip?.bytes instanceof Bytes)) return null;
+    const type = videoType(clip.bytes.toUint8Array());
+    if (!type || type !== clip.type) return null;
+    return `data:${clip.type};base64,${clip.bytes.toBase64()}`;
   }
 
   async function setAvailability(item, available) {
@@ -235,6 +302,12 @@ async function createSession(config, emulator, callbacks, reportReadError) {
       tx.update(ref, {updatedAt:serverTimestamp()});
     });
   }
+  function watchListingAvailability(id, next, fail) {
+    return observe(doc(listings,id), snapshot => {
+      const listing = snapshot.data();
+      next(Boolean(listing && !listing.closed), listing);
+    }, fail);
+  }
   function watchDeal(id, next, fail) {
     return observe(doc(threads,id), snapshot => next(snapshot.data()?.deal), fail);
   }
@@ -261,6 +334,29 @@ async function createSession(config, emulator, callbacks, reportReadError) {
         throw new Error('This offer changed.');
       }
       return {...previous,status};
+    });
+  }
+  function advanceDelivery(threadId, dealId, status) {
+    const ref = doc(threads, threadId);
+    const stages = ['scheduled', 'picked-up', 'in-transit', 'delivered'];
+    return runTransaction(db, async tx => {
+      const member = user();
+      const chat = (await tx.get(ref)).data();
+      const deal = chat?.deal;
+      if (!chat?.members.includes(member.uid) || deal?.status !== 'accepted' || deal.id !== dealId) {
+        throw new Error('An accepted hauling deal is required.');
+      }
+      const listing = (await tx.get(doc(listings, chat.listingId))).data();
+      const transporter = listing?.kind === 'Selling' ? chat.ownerUid === member.uid :
+        listing?.kind === 'Looking for' && chat.buyerUid === member.uid && profile?.role === 'Transporter';
+      if (listing?.category !== 'Logistics' || !transporter || member.isAnonymous || !profile || profile.role === 'Observer') {
+        throw new Error('Only the transporter may update this delivery.');
+      }
+      const previous = deal.delivery?.status;
+      if (previous === status) return;
+      const next = stages[stages.indexOf(previous) + 1];
+      if (!next || status !== next) throw new Error('Delivery status has changed.');
+      tx.update(ref, {'deal.delivery':{status, updatedAt:serverTimestamp()}, updatedAt:serverTimestamp()});
     });
   }
   const posts = collection(db, 'buddyPosts');
@@ -352,9 +448,9 @@ async function createSession(config, emulator, callbacks, reportReadError) {
     }
   }
   return {
-    uid, account, register, signIn, logout, sendVerification, refreshVerification, resetPassword, saveProfile,
-    createListing, readListingPhoto, setAvailability, openThread, watchMessages, sendMessage,
-    publishCommunity, communityActivity, saveReview, watchDeal, proposeDeal, respondDeal,
+    uid, account, register, signIn, logout, sendVerification, refreshVerification, resetPassword, saveProfile, readFarmPro, requestFarmPro,
+    createListing, readListingPhoto, readListingVideo, setAvailability, openThread, watchMessages, sendMessage,
+    publishCommunity, communityActivity, saveReview, watchListingAvailability, watchDeal, proposeDeal, respondDeal, advanceDelivery,
     watchCommunity: (next, fail) => observeRows(query(posts, orderBy('createdAt','desc'), limit(60)), next, fail),
     watchCommunityActivity: (postId, next, fail) => observeRows(activity(postId), next, fail),
     watchReviews: (farmerUid, next, fail) => observeRows(reviews(farmerUid), next, fail)

@@ -2,6 +2,7 @@
   'use strict';
 
   const roles = ['Farmer', 'Transporter', 'Buyer', 'Seller', 'Investor', 'Observer'];
+  const roleLabel = role => ({Transporter:'Logistics / Transporter', Observer:'Observer / Student'})[role] || role;
   const headings = {
     signin: 'Sign in to Agri Buddy', register: 'Create your account', reset: 'Reset your password',
     account: 'Your account', profile: 'Your market profile', connection: 'Market connection'
@@ -15,6 +16,7 @@
   let pending;
   let identity;
   let initialScreen;
+  let stopRank;
 
   function account() { return api.session()?.account; }
   function member() { return Boolean(account() && !account().isAnonymous); }
@@ -40,7 +42,7 @@
   function profileFields(p) {
     return `<label class="ac-field">Market display name<input name="name" autocomplete="nickname" maxlength="60" required value="${escape(p.name)}"></label>
       <label class="ac-field">Municipality or city<input name="place" autocomplete="address-level2" maxlength="48" required value="${escape(p.place)}"></label>
-      <fieldset class="ac-roles"><legend>Primary market role</legend><div>${roles.map(role => `<label><input type="radio" name="role" value="${role}" ${role === (p.role || 'Farmer') ? 'checked' : ''} required><span>${role}</span></label>`).join('')}</div></fieldset>
+      <fieldset class="ac-roles"><legend>Primary market role</legend><div>${roles.map(role => `<label><input type="radio" name="role" value="${role}" ${role === (p.role || 'Farmer') ? 'checked' : ''} required><span>${roleLabel(role)}</span></label>`).join('')}</div></fieldset>
       <p class="ac-help">Your display name and location appear on your listings. Your email is visible only in your account.</p>`;
   }
   function tabs() {
@@ -62,12 +64,15 @@
   function memberPanel() {
     const a = account();
     const p = a.profile || {};
+    const role = p.role || api.role();
     return `<div class="ac-member"><strong>${escape(displayName())}</strong><span>${escape(a.email)}</span>
       <span class="ac-badge ${a.emailVerified ? 'ac-verified' : ''}">${a.emailVerified ? 'Email verified' : 'Email unverified'}</span></div>
       ${a.emailVerified ? '' : `<p class="ac-intro">Open the verification link sent to your inbox, then check your status here.</p>
       <div class="ac-pair">${button('Send verification email', 'verify')}${button('Check status', 'refresh')}</div>`}
-      <dl class="ac-summary"><div><dt>Primary role</dt><dd>${escape(p.role || api.role())}</dd></div><div><dt>Location</dt><dd>${escape(p.place || 'Add municipality')}</dd></div></dl>
-      ${button('Edit market profile', 'profile', true)}<div class="ac-account-links">${link('Reset password', 'reset')}${link('Sign out', 'logout')}</div>`;
+      <dl class="ac-summary"><div><dt>Primary role</dt><dd>${escape(roleLabel(role))}</dd></div><div><dt>Location</dt><dd>${escape(p.place || 'Add municipality')}</dd></div></dl>
+      ${role === 'Observer' ? '' : '<section class="ac-rank" aria-labelledby="ac-rank-title"><h3 id="ac-rank-title">Your member rank</h3><div data-ac-rank aria-live="polite">Loading rank…</div></section>'}
+      <div class="ac-account-actions">${button('Edit market profile', 'profile', true)}${role === 'Farmer' ? button('Farm Pro', 'farm-pro') : ''}</div>
+      <div class="ac-account-links">${link('Reset password', 'reset')}${link('Sign out', 'logout')}</div>`;
   }
   function body(email) {
     if (screen === 'signin' || screen === 'register') return guestForm(email);
@@ -80,6 +85,7 @@
   }
   function draw(destination, email = '', focus = true) {
     if (!dialog?.open) return;
+    stopRank?.(); stopRank = undefined;
     const connected = api.session()?.mode === 'online';
     screen = connected ? destination : 'connection';
     if (connected && member() && ['signin','register'].includes(screen)) screen = 'account';
@@ -88,6 +94,10 @@
     dialog.innerHTML = `<div class="ac-top"><img src="mark.svg" width="35" height="35" alt=""><button type="button" class="ac-close" data-ac="close" aria-label="Close account">×</button></div>
       <h2 id="ac-title" tabindex="-1">${headings[screen]}</h2><div class="ac-body">${body(email)}</div>
       <p data-ac-status class="ac-status" aria-live="polite" aria-atomic="true"></p>`;
+    const rank = dialog.querySelector('[data-ac-rank]');
+    if (rank) stopRank = api.backend.watchReviews(api.session().uid, rows => {
+      rank.innerHTML = AgriBuddy.rankMarkup(rows, true);
+    }, () => { rank.textContent = 'Could not load your rank. Reopen your account to try again.'; });
     dialog.scrollTop = 0;
     if (focus) dialog.querySelector('h2').focus({preventScroll:true});
   }
@@ -177,6 +187,7 @@
     if (action === 'close') { dialog.close(); return; }
     if (pending) return;
     if (action === 'settings') { dialog.close(); api.openSettings(); return; }
+    if (action === 'farm-pro') { dialog.close(); api.openFarmPro(); return; }
     if (action === 'signin' || action === 'register' || action === 'reset' || action === 'account' || action === 'profile') {
       if (screen !== action) draw(action, dialog.querySelector('[name="email"]')?.value);
     } else { act(action); }
@@ -203,6 +214,7 @@
     });
     el.addEventListener('close', () => {
       el.remove(); if (dialog !== el) return;
+      stopRank?.(); stopRank = undefined;
       dialog = null;
       if (opener?.isConnected && !document.querySelector('dialog[open]')) opener.focus({preventScroll:true});
     }, {once:true});

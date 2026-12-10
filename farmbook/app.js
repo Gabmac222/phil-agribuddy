@@ -150,7 +150,7 @@
     Transporter:{title:"Farm",accent:"logistics.",description:"Offer hauling on your route, find pickup requests, or buy harvests directly from farmers.",primary:"Offer hauling",intent:"hauling",browse:"Find hauling requests",match:i=>i.category==="Logistics" && i.kind==="Looking for"},
     Buyer:{title:"Buyer",accent:"market.",description:"Set your buying price and find growers who can supply your order.",primary:"Post buying request",intent:"cropBuy",browse:"Find crop sellers",match:i=>i.kind==="Selling" && i.category==="Crops"},
     Seller:{title:"Supply &",accent:"rentals.",description:"Offer farm inputs or machinery and find growers who need them.",primary:"Post farm supplies",intent:"inputs",browse:"Find supply requests",match:i=>i.kind==="Looking for" && ["Inputs","Equipment"].includes(i.category)},
-    Observer:{title:"Explore the",accent:"Palengke.",description:"Browse listings, follow farm updates, and learn how the marketplace works.",match:()=>false},
+    Observer:{title:"Observer /",accent:"Student mode.",description:"Explore farm listings, compare official prices, and learn how trading works.",match:()=>false},
     Investor:{title:"Farm",accent:"funding.",description:"Find growers seeking capital and discuss amounts and terms directly.",primary:"Post funding offer",intent:"lend",browse:"Find funding requests",match:i=>i.kind==="Looking for" && i.category==="Capital"}
   };
   const dialogFilterLabels = () => [
@@ -174,7 +174,11 @@
     accountButton.classList.toggle("member",registered());
     $("#role-pill").innerHTML = icon(({Farmer:"sprout",Transporter:"truck",Buyer:"market",Seller:"tractor",Investor:"coins"})[role],19)+'<span>'+(role==="Observer"?"Observer":role==="Transporter"?"Logistics":role)+'</span>'+icon("chevron",15);
     $("#role-pill").setAttribute("aria-label","Choose your role. Current role "+role);
-    $("#navigation").innerHTML = Object.entries(views).map(([key,[name,sub,glyph]]) => '<a href="#'+key+'" '+((view===key || (key==="market" && view==="retail"))?'aria-current="page"':'')+'>'+icon(glyph,22)+'<span>'+name+'<small>'+sub+'</small></span></a>').join("");
+    const nav = $("#navigation");
+    const isObserver = observer();
+    $("#basket-pill").hidden=isObserver;
+    nav.innerHTML = Object.entries(views).filter(([key])=>!isObserver || (key!=="post" && key!=="chat"))
+      .map(([key,[name,sub,glyph]]) => '<a href="#'+key+'" '+((view===key || (key==="market" && view==="retail"))?'aria-current="page"':'')+'>'+icon(glyph,22)+'<span>'+name+'<small>'+sub+'</small></span></a>').join("");
   }
   const observer = () => role === "Observer";
   function showPost() {
@@ -222,12 +226,12 @@
     filters=emptyFilters(); $("#search").value="";
     if (inMarket() && location.hash!=="#welcome") show(view); else go("market");
   }
-  async function addListing(item, photoDataUrl) {
+  async function addListing(item, photoDataUrl, videoFile) {
     if (observer()) throw new Error("Switch roles to post a listing.");
     if (isShared()) {
       if (session.mode !== "online") throw new Error("Connection unavailable. Check the market connection and try again.");
       if (!sharedProfileReady()) throw new Error("Complete your account before posting.");
-      await backend.createListing(item, photoDataUrl);
+      await backend.createListing(item, photoDataUrl, videoFile);
     } else {
       if (photoDataUrl && !FarmbookListingPhotos.isValid(photoDataUrl)) throw new Error("Choose a new listing photo.");
       const record = photoDataUrl ? {...item, hasPhoto:true, localPhoto:photoDataUrl} : item;
@@ -247,7 +251,11 @@
       results();
       return;
     }
-    $("#main").innerHTML=switcher+'<section class="hero"><div class="hero-content"><p class="greeting">'+icon("sun",18)+' MAGANDANG ARAW, '+h(identity.short.toLocaleUpperCase())+'</p><h1>'+work.title+' <em>'+work.accent+'</em></h1><p class="hero-sub">'+work.description+'</p> '+(observer()?'<a class="hero-action" href="#guides">Open tutorials</a>':'<div class="workspace-actions"><button class="hero-action" data-act="role-post">'+icon("plus",19)+' '+work.primary+'</button><button class="hero-secondary" data-act="opportunities">'+work.browse+'</button></div>')+'</div>'+(identity.place?'<span class="hero-location">'+icon("pin",16)+h(identity.place)+', PH</span>':'')+'</section>'+
+    const roleAction = role==="Farmer" ? '<button class="hero-secondary" data-act="request-hauling">Request hauling</button>' :
+      role==="Transporter" ? '<a class="hero-secondary" href="#chat">Track deliveries</a>' : '';
+    const actions = observer() ? '<a class="hero-action" href="#guides">Open tutorials</a>' :
+      '<div class="workspace-actions"><button class="hero-action" data-act="role-post">'+icon("plus",19)+' '+work.primary+'</button><button class="hero-secondary" data-act="opportunities">'+work.browse+'</button>'+roleAction+'</div>';
+    $("#main").innerHTML=switcher+'<section class="hero"><div class="hero-content"><p class="greeting">'+icon("sun",18)+' MAGANDANG ARAW, '+h(identity.short.toLocaleUpperCase())+'</p><h1>'+work.title+' <em>'+work.accent+'</em></h1><p class="hero-sub">'+work.description+'</p>'+actions+'</div>'+(identity.place?'<span class="hero-location">'+icon("pin",16)+h(identity.place)+', PH</span>':'')+'</section>'+
     '<div class="market-layout"><section class="feed" aria-labelledby="feed-title"><div class="section-heading"><div class="feed-title"><h2 id="feed-title">Market feed</h2><span id="feed-count" aria-live="polite"></span></div>'+filterButton+'</div><div class="chips" aria-label="Listing category">'+Object.entries(categoryIcons).map(([name,glyph])=>'<button data-cat="'+name+'" aria-pressed="'+(filters.category===name)+'">'+icon(glyph,17)+(name==="All"?"All listings":name)+'</button>').join("")+'</div>'+(filters.opportunities?'<button class="match-summary" data-act="reset">'+work.browse+' · Show all listings</button>':'')+'<div id="active-filters" class="active-filters" hidden></div><div id="cards"></div><button class="market-connection" data-act="settings">Market connection · <span id="market-connection">'+stateLabel()+'</span></button></section>'+sidebar()+'</div>';
     results();
     refreshMarketPrices();
@@ -359,9 +367,9 @@
     const retailInfo=item.retail ? '<div class="retail-pickup"><strong>'+h(item.retail.shop)+'</strong><span>'+icon("pin",14)+' Pickup · '+h(item.retail.pickup)+'</span></div>' : '';
     const kindLabel=item.retail ? "Tingi · Retail" : item.role==="Transporter" && item.kind==="Buying" ? "Buying · Transporter" : item.kind;
     const buddyTools = '<div class="buddy-actions">' +
-      ((item.ownerUid || item.role==="Farmer") ? '<button class="buddy-link" data-buddy-review="'+h(item.id)+'">★ '+(item.role==="Farmer"?"Farmer ratings":"Member ratings")+'</button>' : '') +
+      ((item.ownerUid || item.role==="Farmer") ? '<button class="buddy-link" data-buddy-review="'+h(item.id)+'">★ Rank &amp; ratings</button>' : '') +
       (item.retail && item.ownerUid && !item.closed && !isMine(item) && !observer() ? '<button class="outline" data-buddy-add="'+h(item.id)+'">Add to basket</button>' : '') +
-      '</div>' + AgriBuddy.video(item.video, "Watch listing video");
+      '</div>' + BuddyMedia.listing(item);
     return '<article class="listing'+(item.retail?' retail-card':'')+'"><div class="listing-photo '+h(item.category.toLowerCase())+'">'+photo+'<span class="kind '+(item.kind==="Selling" || item.kind==="For rent"?"offer":"request")+'">'+icon(kindIcon,14)+h(kindLabel)+'</span><button class="save" data-save="'+h(item.id)+'" aria-label="'+(isSaved?'Unsave ':'Save ')+h(item.title)+'" aria-pressed="'+isSaved+'">'+icon("bookmark",18)+'</button></div><div class="listing-body"><div class="item-meta">'+icon("pin",14)+h(item.place)+'<span>·</span>'+h(item.person)+(reference.status!=="inapplicable"?'<span>·</span><b>'+h(item.quantity)+'</b>':'')+'</div><div class="item-heading"><h3>'+h(item.title)+'</h3><strong>'+(item.kind==="Buying"?'<span class="budget-label">Budget </span>':'')+money(item.price)+'<small> / '+h(item.unit)+'</small></strong></div>'+retailInfo+routeInfo+detail+buddyTools+'<div class="item-bottom">'+(item.retail?'<span class="neutral-meta">'+icon("stock",14)+h(item.quantity)+(item.closed?' listed':' in stock')+'</span>':comparison(item,reference))+(!item.ownerUid || observer()?'':'<button class="chat-btn" data-chat="'+h(item.id)+'">'+icon("chat",16)+(item.ownerUid && item.ownerUid===session.uid?" View chats":" Chat / Tawad")+'</button>')+'</div>'+(observer()?'':manage)+'</div></article>';
   }
   const dialog=$("#market-dialog");
@@ -541,6 +549,10 @@
       if (isShared() && !sharedProfileReady()) { go("post"); return; }
       Flows.startPost(action==="retail-post" ? "retailSale" : workspaces[role].intent);
     }
+    if (action==="request-hauling" && role==="Farmer") {
+      if (isShared() && !sharedProfileReady()) { go("post"); return; }
+      Flows.startPost("needHauling");
+    }
     if (action==="opportunities") {
       filters={...emptyFilters(),opportunities:true}; $("#search").value=""; market();
       $(".feed").scrollIntoView({block:"start"});
@@ -569,9 +581,10 @@
   $("#account-pill").addEventListener("click",()=>openAccount());
   $("#role-pill").addEventListener("click",()=>Flows.openRoles());
   document.querySelectorAll("[data-icon]").forEach(node=>node.innerHTML=icon(node.dataset.icon,18));
+  FarmbookPro.init({backend, session:()=>session, role:()=>role, isShared, modal, escape:h});
   FarmbookAccounts.init({backend,session:()=>session,profile,role:()=>role,
     hasGuestWork:()=>sharedThreads.length>0 || sharedListings.some(x=>x.ownerUid===session.uid),
-    openSettings:()=>Flows.openSettings(),toast});
+    openSettings:()=>Flows.openSettings(),openFarmPro:FarmbookPro.open,toast});
   Flows.init({openAccount,localScope,role:()=>role,setRole,profile,updateProfile,connection,changeConnection,stateLabel,
     isShared,observer,registered,backend,myListings,sharedThreads:()=>sharedThreads,session:()=>session,listings,addListing,go,icon,toast});
   AgriBuddy.init({escape:h, money, profile, observer, shared:isShared, session:()=>session, backend,
@@ -621,6 +634,11 @@
     onState(next) {
       const previousSession=session, oldRole=role, oldName=personal.name, oldPlace=personal.place;
       session=next; restoreMemberState(); header(); refreshNetwork(); FarmbookAccounts.sync();
+      if (oldRole!==role && observer()) {
+        if (dialog.open) dialog.close();
+        Flows.closeDialog();
+        if (view==="chat") show(view);
+      }
       AgriBuddy.updateBasket();
       if (view==="community" && previousSession.mode!==session.mode) AgriBuddy.community();
       if (view==="post" && (oldRole!==role || oldName!==personal.name || oldPlace!==personal.place || previousSession.account?.isAnonymous!==session.account?.isAnonymous || Boolean(previousSession.account?.profile)!==Boolean(session.account?.profile) || previousSession.uid!==session.uid || (!session.uid && previousSession.mode!==session.mode))) showPost();

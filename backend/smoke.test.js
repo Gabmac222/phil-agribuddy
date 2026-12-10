@@ -81,6 +81,56 @@ test('two members can negotiate a shared listing and keep messages private', asy
       assert.equal((await getDoc(doc(buyer.db,previewPath(rejected)))).exists(),false);
     }
   });
+  await t.test('a registered member can attach one bounded clip with a listing', async () => {
+    const denied = {code:'permission-denied'};
+    const uploader = await client('clip-uploader');
+    await linkWithCredential(uploader.auth.currentUser,
+      EmailAuthProvider.credential(crypto.randomUUID()+'@example.invalid',crypto.randomUUID()));
+    await uploader.auth.currentUser.getIdToken(true);
+    await setDoc(doc(uploader.db,'farmbookProfiles',uploader.uid),{name:'Clip grower',place:'Bayambang',role:'Farmer'});
+    const newPath = () => 'farmbookListings/post-' + crypto.randomUUID();
+    const clipPath = root => root + '/videos/clip';
+    const makeClip = (size, signature, type) => {
+      const bytes = new Uint8Array(size);
+      bytes.set(signature);
+      return {type,bytes:Bytes.fromUint8Array(bytes)};
+    };
+    const mp4Signature = [0,0,0,16,102,116,121,112];
+    const mp4 = makeClip(750 * 1024,mp4Signature,'video/mp4');
+    const webm = makeClip(16,[0x1a,0x45,0xdf,0xa3,0x42,0x82,0x84,0x77,0x65,0x62,0x6d],'video/webm');
+    const metadata = {...listing, ownerUid:uploader.uid, hasVideo:true};
+    function publish(db, root, data, clip) {
+      const batch = writeBatch(db);
+      batch.set(doc(db,root),data);
+      batch.set(doc(db,clipPath(root)),clip);
+      return batch.commit();
+    }
+    const withClip = newPath();
+    await publish(uploader.db,withClip,metadata,mp4);
+    await publish(uploader.db,newPath(),metadata,webm);
+    assert.equal((await getDoc(doc(buyer.db,clipPath(withClip)))).data().bytes.isEqual(mp4.bytes),true);
+    const feedItem = (await getDoc(doc(buyer.db,withClip))).data();
+    assert.equal(feedItem.hasVideo,true);
+    assert.equal('bytes' in feedItem,false);
+    await assert.rejects(getDoc(doc(guest.db,clipPath(withClip))),denied);
+    await assert.rejects(getDocs(collection(buyer.db,withClip,'videos')),denied);
+    await assert.rejects(updateDoc(doc(uploader.db,clipPath(withClip)),webm),denied);
+    await assert.rejects(deleteDoc(doc(uploader.db,clipPath(withClip))),denied);
+    await assert.rejects(setDoc(doc(uploader.db,clipPath(newPath())),mp4),denied);
+    await assert.rejects(setDoc(doc(uploader.db,newPath()),metadata),denied);
+    for (const [db, data, clip] of [
+      [other.db,metadata,mp4],
+      [other.db,{...metadata,ownerUid:other.uid},mp4],
+      [uploader.db,{...metadata,hasVideo:false},mp4],
+      [uploader.db,{...metadata,video:'https://example.invalid/clip.mp4'},mp4],
+      [uploader.db,metadata,{...webm,type:'video/mp4'}],
+      [uploader.db,metadata,makeClip(750 * 1024 + 1,mp4Signature,'video/mp4')],
+    ]) {
+      const rejected = newPath();
+      await assert.rejects(publish(db,rejected,data,clip),denied);
+      assert.equal((await getDoc(doc(buyer.db,rejected))).exists(),false);
+    }
+  });
   const retailId='post-'+crypto.randomUUID();
   const retailPath='farmbookListings/'+retailId;
   const shop={shop:'Sample grower stall',pickup:'Market pickup counter'};
@@ -167,6 +217,43 @@ test('two members can negotiate a shared listing and keep messages private', asy
     await assert.rejects(deal(owner.db,{...revised,status:'declined'}),denied);
     await assert.rejects(deal(buyer.db,makeOffer()),denied);
     assert.equal((await getDoc(doc(buyer.db,threadPath))).data().deal.status,'accepted');
+    const delivery = (db, chatPath, status, extra = {}) => updateDoc(doc(db,chatPath), {
+      'deal.delivery':{status,updatedAt:serverTimestamp()},updatedAt:serverTimestamp(),...extra
+    });
+    await assert.rejects(delivery(owner.db,threadPath,'scheduled'),denied);
+
+    const openHaulingChat = async (listingRef, title) => {
+      const chatPath = 'farmbookThreads/' + listingRef.id + '~' + buyer.uid;
+      await setDoc(doc(buyer.db,chatPath), {...thread,listingId:listingRef.id,title});
+      const offer = {...makeOffer(),quantity:'1 trip'};
+      const writeOffer = (db, terms) => updateDoc(doc(db,chatPath), {deal:terms,updatedAt:serverTimestamp()});
+      await writeOffer(buyer.db,offer);
+      await assert.rejects(delivery(owner.db,chatPath,'scheduled'),denied);
+      await writeOffer(owner.db,{...offer,status:'accepted'});
+      return chatPath;
+    };
+    const haulingChat = await openHaulingChat(route,hauling.title);
+    await assert.rejects(delivery(buyer.db,haulingChat,'scheduled'),denied);
+    await assert.rejects(delivery(other.db,haulingChat,'scheduled'),denied);
+    await assert.rejects(getDoc(doc(other.db,haulingChat)),denied);
+    await assert.rejects(delivery(owner.db,haulingChat,'picked-up'),denied);
+    await assert.rejects(delivery(owner.db,haulingChat,'scheduled',{'deal.totalCents':1}),denied);
+    await delivery(owner.db,haulingChat,'scheduled');
+    await updateDoc(route,{closed:true});
+    for (const status of ['picked-up','in-transit','delivered']) await delivery(owner.db,haulingChat,status);
+    const completed = (await getDoc(doc(buyer.db,haulingChat))).data().deal;
+    assert.equal(completed.totalCents,10000);
+    assert.equal(completed.delivery.status,'delivered');
+    await assert.rejects(delivery(owner.db,haulingChat,'scheduled'),denied);
+
+    const request = doc(owner.db,'farmbookListings','post-'+crypto.randomUUID());
+    await setDoc(request,{...hauling,title:'Need a truck',kind:'Looking for',role:'Farmer'});
+    const requestChat = await openHaulingChat(request,'Need a truck');
+    await assert.rejects(delivery(owner.db,requestChat,'scheduled'),denied);
+    await assert.rejects(delivery(buyer.db,requestChat,'scheduled'),denied);
+    await setDoc(doc(buyer.db,'farmbookProfiles',buyer.uid),{name:'Test buyer',place:'Bayambang',role:'Transporter'});
+    await delivery(buyer.db,requestChat,'scheduled');
+    assert.equal((await getDoc(doc(owner.db,requestChat))).data().deal.delivery.status,'scheduled');
     await assert.rejects(setDoc(doc(buyer.db,...reviewPath),{...review,threadId:'missing'}),denied);
     await assert.rejects(setDoc(doc(buyer.db,...reviewPath),{...review,stars:6}),denied);
     await setDoc(doc(buyer.db,...reviewPath),review);
@@ -178,6 +265,23 @@ test('two members can negotiate a shared listing and keep messages private', asy
     assert.equal((await getDoc(doc(buyer.db,postPath))).exists(),true);
     await assert.rejects(setDoc(doc(buyer.db,postPath,'activity','observer'),comment),denied);
     await assert.rejects(setDoc(doc(buyer.db,...reviewPath),review),denied);
+  });
+
+  await t.test('farmers can request Farm Pro privately, with activation controlled by an administrator', async () => {
+    const denied = {code:'permission-denied'};
+    const path = ['farmbookProPlans',owner.uid];
+    const plan = doc(owner.db,...path);
+    const request = {status:'requested',requestedAt:serverTimestamp()};
+    assert.equal((await getDoc(plan)).exists(),false);
+    await assert.rejects(setDoc(plan,{...request,status:'active'}),denied);
+    await assert.rejects(setDoc(doc(other.db,'farmbookProPlans',other.uid),request),denied);
+    await assert.rejects(setDoc(doc(buyer.db,'farmbookProPlans',buyer.uid),request),denied);
+    await setDoc(plan,request);
+    assert.equal((await getDoc(plan)).data().status,'requested');
+    await assert.rejects(getDoc(doc(buyer.db,...path)),denied);
+    await assert.rejects(getDocs(collection(owner.db,'farmbookProPlans')),denied);
+    await assert.rejects(updateDoc(plan,{status:'active'}),denied);
+    await assert.rejects(deleteDoc(plan),denied);
   });
 });
 

@@ -27,10 +27,12 @@ import androidx.webkit.WebViewAssetLoader;
 public final class FarmbookActivity extends Activity {
     private static final String HOST = WebViewAssetLoader.DEFAULT_DOMAIN;
     private static final String ENTRY = "https://" + HOST + "/assets/index.html";
-    private static final int CHOOSE_LISTING_PHOTO = 1;
+    private static final int CHOOSE_LISTING_FILE = 1;
     private static final String[] PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"};
+    private static final String[] VIDEO_TYPES = {"video/mp4", "video/webm"};
     private WebView web;
-    private ValueCallback<Uri[]> photoCallback;
+    private ValueCallback<Uri[]> fileCallback;
+    private String[] pickerTypes;
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -90,21 +92,22 @@ public final class FarmbookActivity extends Activity {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
-                if (!isAppPage(view.getUrl()) || photoCallback != null
+                if (!isAppPage(view.getUrl()) || fileCallback != null
                         || params.getMode() != FileChooserParams.MODE_OPEN) {
                     callback.onReceiveValue(null);
                     return true;
                 }
+                pickerTypes = acceptsVideo(params.getAcceptTypes()) ? VIDEO_TYPES : PHOTO_TYPES;
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("image/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, PHOTO_TYPES);
-                photoCallback = callback;
+                        .setType(pickerTypes == VIDEO_TYPES ? "video/*" : "image/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, pickerTypes);
+                fileCallback = callback;
                 try {
-                    startActivityForResult(pick, CHOOSE_LISTING_PHOTO);
+                    startActivityForResult(pick, CHOOSE_LISTING_FILE);
                 } catch (ActivityNotFoundException ex) {
-                    finishPhotoChoice(null);
-                    Toast.makeText(FarmbookActivity.this, "No image picker is available.", Toast.LENGTH_SHORT).show();
+                    finishFileChoice(null);
+                    Toast.makeText(FarmbookActivity.this, "No file picker is available.", Toast.LENGTH_SHORT).show();
                 }
                 return true;
             }
@@ -123,34 +126,47 @@ public final class FarmbookActivity extends Activity {
                 && "/assets/index.html".equals(uri.getPath());
     }
 
-    private void finishPhotoChoice(Uri selected) {
-        ValueCallback<Uri[]> callback = photoCallback;
-        photoCallback = null;
+    private static boolean acceptsVideo(String[] acceptedTypes) {
+        for (String types : acceptedTypes) {
+            for (String type : types.split(",")) {
+                for (String allowed : VIDEO_TYPES) {
+                    if (allowed.equals(type.trim())) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void finishFileChoice(Uri selected) {
+        ValueCallback<Uri[]> callback = fileCallback;
+        fileCallback = null;
+        pickerTypes = null;
         if (callback != null) callback.onReceiveValue(selected == null ? null : new Uri[]{selected});
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != CHOOSE_LISTING_PHOTO || photoCallback == null) return;
+        if (requestCode != CHOOSE_LISTING_FILE || fileCallback == null) return;
         Uri selected = data != null ? data.getData() : null;
         if (resultCode == RESULT_OK && selected != null && isAppPage(web.getUrl())
                 && ContentResolver.SCHEME_CONTENT.equals(selected.getScheme())
                 && (data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
             try {
                 String mime = getContentResolver().getType(selected);
-                for (String allowed : PHOTO_TYPES) {
+                for (String allowed : pickerTypes) {
                     if (allowed.equals(mime)) {
-                        finishPhotoChoice(selected);
+                        finishFileChoice(selected);
                         return;
                     }
                 }
             } catch (SecurityException ignored) {
                 // The selected document can become unavailable before the picker returns.
             }
-            Toast.makeText(this, "Choose a JPEG, PNG or WebP image.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, pickerTypes == VIDEO_TYPES ? "Choose an MP4 or WebM video."
+                    : "Choose a JPEG, PNG or WebP image.", Toast.LENGTH_SHORT).show();
         }
-        finishPhotoChoice(null);
+        finishFileChoice(null);
     }
 
     @Override
@@ -179,7 +195,7 @@ public final class FarmbookActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        finishPhotoChoice(null);
+        finishFileChoice(null);
         ((ViewGroup) web.getParent()).removeView(web);
         web.destroy();
         super.onDestroy();

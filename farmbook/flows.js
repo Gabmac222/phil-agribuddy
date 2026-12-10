@@ -4,6 +4,7 @@
   let api;
   let dialog;
   const sessionData = new Map();
+  const videoDrafts = new Map();
   const money = value => '₱' + Number(value).toLocaleString('en-PH', {maximumFractionDigits: 2});
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -289,10 +290,52 @@
     };
   }
 
+  function videoFields(draft, file) {
+    return `<fieldset class="fb-photo"><legend>Upload a video <span>(optional)</span></legend>
+      <p id="fb-video-hint">${BuddyMedia.uploadHint} For a larger video, paste a link above.</p>
+      <div class="fb-photo-controls"><label class="fb-photo-pick"><span data-video-label>${file ? 'Replace video' : 'Choose video'}</span>
+        <input id="fb-video-file" type="file" accept="video/mp4,video/webm" aria-describedby="fb-video-hint fb-video-status"></label>
+        <button type="button" class="fb-secondary" data-remove-video ${draft.videoUpload ? '' : 'hidden'}>Remove video</button></div>
+      <p class="fb-photo-status" id="fb-video-status" role="status">${file ? escape(file.name) : draft.videoUpload ? 'Reselect the clip or remove it to continue.' : ''}</p></fieldset>`;
+  }
+
+  function connectVideoPicker(form, draft, storageKey) {
+    const input = form.querySelector('#fb-video-file');
+    const label = form.querySelector('[data-video-label]');
+    const remove = form.querySelector('[data-remove-video]');
+    const status = form.querySelector('#fb-video-status');
+    function select(file) {
+      if (file) {
+        draft.videoUpload = crypto.randomUUID?.() || String(Date.now());
+        videoDrafts.set(storageKey,{file, id:draft.videoUpload});
+      } else {
+        delete draft.videoUpload;
+        videoDrafts.delete(storageKey);
+      }
+      remove.hidden = !file;
+      label.textContent = file ? 'Replace video' : 'Choose video';
+      status.textContent = file?.name || 'Video removed.';
+      form.elements.video.setCustomValidity('');
+      write(storageKey, draft);
+    }
+    input.onchange = () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      if (BuddyMedia.acceptsFile(file)) select(file);
+      else status.textContent = BuddyMedia.uploadHint +
+        (videoDrafts.get(storageKey)?.id === draft.videoUpload && draft.videoUpload ? ' Your previous clip is still selected.' : '');
+    };
+    remove.onclick = () => { select(null); input.focus(); };
+  }
+
   function renderPost(container, moveFocus = false) {
     const storageKey = roleStorageKey('draft');
     const draft = read(storageKey, null);
-    const step = draft?.step || 1;
+    const storedVideo = videoDrafts.get(storageKey);
+    const clip = storedVideo?.id === draft?.videoUpload ? storedVideo?.file : undefined;
+    const videoMissing = Boolean(draft?.videoUpload && !clip);
+    const step = draft?.step === 3 && videoMissing ? 2 : draft?.step || 1;
     const p = draft ? presets[draft.key] : null;
     const categoryOptions = intents[api.role()] || intents.Farmer;
     const choices = categoryOptions.map(key => {
@@ -322,20 +365,26 @@
       <label>Additional details <span>(optional)</span><textarea name="detail" rows="2" maxlength="${isFunding ? '220' : '300'}" placeholder="${isCapital ? 'Farm purpose, repayment schedule, or fees' : p.category === 'Crops' && !isRetail ? 'Variety, grade, moisture or pickup details' : 'Pickup dates or other details'}">${escape(draft.detail)}</textarea></label>
       ${isLogistics ? `<label>Delivery destination<input required name="destination" maxlength="48" value="${escape(draft.destination)}"></label>` : ''}
       <label>Video link <span>(optional)</span><input type="url" name="video" maxlength="500" value="${escape(draft.video)}" placeholder="${BuddyMedia.hint}"></label>
+      ${api.isShared() ? videoFields(draft, clip) : ''}
       ${photoFields(photo)}
       <div class="fb-actions"><button class="fb-secondary" type="button" data-back>Back</button><button class="fb-primary" type="submit">Review post</button></div></form>`;
     const quantity = isRetail ? Number(draft.qty).toLocaleString('en-PH',{maximumFractionDigits:2})+' '+draft.unit+(Number(draft.qty)!==1 && draft.unit!=='kg' ? 's' : '') :
       isFunding && draft.months ? draft.months + (draft.months === '1' ? ' month' : ' months') : draft?.qty;
-    const review = draft && `<article class="fb-review"><span class="fb-tag">${isRetail ? 'Retail Place' : p.kind}</span><h3>${escape(draft.title)}</h3>${photo ? `<img class="fb-photo-preview" alt="Photo for ${escape(draft.title)}" src="${photo}">` : ''}<span class="fb-muted">${priceLabel}</span><strong class="fb-big-price">${money(draft.price)}<small> / ${escape(draft.unit)}</small></strong>${draft.key === 'borrow' ? '' : `<div class="fb-review-line"><span>${isFunding ? 'Repayment term' : qtyLabel}</span><strong>${escape(quantity)}</strong></div>`}<div class="fb-review-line"><span>${placeLabel}</span><strong>${escape(draft.place)}</strong></div>${isRetail ? `<div class="fb-review-line"><span>Shop or stall</span><strong>${escape(draft.shop)}</strong></div><div class="fb-review-line"><span>Pickup point</span><strong>${escape(draft.pickup)}</strong></div>` : ''}${detail ? `<p>${escape(detail)}</p>` : ''}${draft.destination ? `<p>Destination · ${escape(draft.destination)}</p>` : ''}${BuddyMedia.markup(draft.video)}</article>
+    const reviewVideo = clip ? `<div class="fb-review-line"><span>Video</span><strong>${escape(clip.name)}</strong></div>` : BuddyMedia.markup(draft?.video);
+    const review = draft && `<article class="fb-review"><span class="fb-tag">${isRetail ? 'Retail Place' : p.kind}</span><h3>${escape(draft.title)}</h3>${photo ? `<img class="fb-photo-preview" alt="Photo for ${escape(draft.title)}" src="${photo}">` : ''}<span class="fb-muted">${priceLabel}</span><strong class="fb-big-price">${money(draft.price)}<small> / ${escape(draft.unit)}</small></strong>${draft.key === 'borrow' ? '' : `<div class="fb-review-line"><span>${isFunding ? 'Repayment term' : qtyLabel}</span><strong>${escape(quantity)}</strong></div>`}<div class="fb-review-line"><span>${placeLabel}</span><strong>${escape(draft.place)}</strong></div>${isRetail ? `<div class="fb-review-line"><span>Shop or stall</span><strong>${escape(draft.shop)}</strong></div><div class="fb-review-line"><span>Pickup point</span><strong>${escape(draft.pickup)}</strong></div>` : ''}${detail ? `<p>${escape(detail)}</p>` : ''}${draft.destination ? `<p>Destination · ${escape(draft.destination)}</p>` : ''}${reviewVideo}</article>
       <div class="fb-actions"><button type="button" class="fb-secondary" data-back>${icon('edit',17)} Edit</button><button type="button" class="fb-primary" data-publish>${isRetail ? 'Post to Retail Place' : 'Post to market'}</button></div>`;
     container.innerHTML = `<section class="fb-screen"><header class="fb-page-head"><h1>Post to the market</h1><p>Benta o hanap? Let the community know.</p></header><div class="fb-panel fb-composer"><ol class="fb-steps" aria-label="Post progress">${['Choose','Details','Review'].map((s,i) => `<li class="${i+1 <= step ? 'fb-step-on' : ''}" ${i+1 === step ? 'aria-current="step"' : ''}><span>${i+1 < step ? icon('check',15) : i+1}</span>${s}</li>`).join('')}</ol><h2 tabindex="-1">${['What would you like to post?','Add your listing details','Ready to post?'][step-1]}</h2>${step === 3 ? `<p class="fb-publish-as">Posting as <b>${escape(api.profile().name)}</b> · ${escape(api.stateLabel())}</p>` : ''}${step === 1 ? `<div class="fb-choices">${choices}</div>` : step === 2 ? form : review}</div></section>`;
     const redraw = next => { write(storageKey, next); renderPost(container, true); };
-    container.querySelectorAll('[data-intent]').forEach(button => button.onclick = () => redraw(makeDraft(button.dataset.intent)));
+    container.querySelectorAll('[data-intent]').forEach(button => button.onclick = () => {
+      videoDrafts.delete(storageKey);
+      redraw(makeDraft(button.dataset.intent));
+    });
     const back = container.querySelector('[data-back]');
     if (back) back.onclick = () => redraw(step === 2 ? {...draft, step:1} : {...draft, step:2});
     const formEl = container.querySelector('#fb-post-form');
     if (formEl) {
       connectPhotoPicker(formEl, draft, storageKey);
+      if (api.isShared()) connectVideoPicker(formEl, draft, storageKey);
       if (isRetail) {
         const unit = formEl.elements.unit, stock = formEl.elements.qty;
         const setStockStep = () => {
@@ -377,6 +426,17 @@
           if (!field.value.trim()) { field.setCustomValidity('Please fill in this field.'); field.reportValidity(); return; }
         }
         const values = Object.fromEntries([...new FormData(formEl)].map(([k,v]) => [k,v.trim()]));
+        if (draft.videoUpload) {
+          if (videoDrafts.get(storageKey)?.id !== draft.videoUpload) {
+            formEl.querySelector('#fb-video-file').focus();
+            return;
+          }
+          if (values.video) {
+            formEl.elements.video.setCustomValidity('Keep either the uploaded clip or the video link.');
+            formEl.elements.video.reportValidity();
+            return;
+          }
+        }
         if (values.video && !BuddyMedia.parse(values.video)) {
           formEl.elements.video.setCustomValidity(BuddyMedia.hint);
           formEl.elements.video.reportValidity();
@@ -397,14 +457,16 @@
       if (isRetail) item.retail = {shop:draft.shop, pickup:draft.pickup};
       publish.textContent='Posting…';
       try {
-        await api.addListing(item, photo || undefined);
+        await api.addListing(item, photo || undefined, clip);
       } catch (error) {
         publish.disabled=back.disabled=false; publish.textContent='Try posting again';
         api.toast(error?.code === 'storage-full' && photo
           ? 'Device storage is full. Tap Edit to remove or replace the photo, then post again.'
+          : error?.code === 'invalid-video' ? 'Tap Edit to replace the clip with a valid MP4 or WebM file.'
           : 'Your draft is ready to retry. Check your market connection.');
         return;
       }
+      videoDrafts.delete(storageKey);
       write(storageKey, null);
       if (storageKey !== roleStorageKey('draft')) return;
       api.go(isRetail ? 'retail' : 'market');
@@ -422,8 +484,9 @@
       const intro=state.mode==='online'?'Your private conversations about shared listings.':api.stateLabel();
       container.innerHTML=`<section class="fb-screen" data-fb-inbox><header class="fb-page-head"><h1>Tawaran</h1><p>${escape(intro)}</p></header><div class="fb-panel fb-inbox"><div class="fb-inbox-head"><h2>Conversations</h2><span class="fb-count">${rows.length}</span></div>${rows.map((row,i)=>{
         const name = row.ownerUid===state.uid ? row.buyerName : row.ownerName;
-        const status = row.deal?.status === 'pending' ? (row.deal.by === state.uid ? 'Awaiting response' : 'New offer for you') :
-          ({accepted:'Deal agreed',declined:'Offer declined',withdrawn:'Offer withdrawn'})[row.deal?.status];
+        const delivery = BuddyDeals.deliveryLabel(row.deal?.delivery?.status);
+        const status = delivery || (row.deal?.status === 'pending' ? (row.deal.by === state.uid ? 'Awaiting response' : 'New offer for you') :
+          ({accepted:'Deal agreed',declined:'Offer declined',withdrawn:'Offer withdrawn'})[row.deal?.status]);
         return `<button class="fb-thread" type="button" data-live-thread="${i}"><span class="fb-avatar">${escape(initials(name))}</span><span class="fb-thread-info"><strong>${escape(name)}</strong><b>${escape(row.title)}</b>${status ? `<small>${status}</small>` : ''}</span>${icon('chevron',18)}</button>`;
       }).join('') || '<p>No shared conversations yet. Open a member’s listing to start a chat.</p>'}<button class="fb-secondary" data-market>Browse market</button></div></section>`;
       container.querySelector('[data-market]').onclick=()=>api.go('market');
@@ -508,7 +571,7 @@
     if(Number.isFinite(item.price)) chips.push(offer);
     const el = openDialog(thread.name, `<p class="fb-chat-place">${icon('pin',16)}${escape(thread.place)}<span>Shared market</span></p>
       <div class="fb-chat-listing"><span class="fb-tile">${icon(presetsForCategory(item.category))}</span><div><small>${item.retail ? 'Retail Place' : escape(item.kind)}</small><strong>${escape(item.title)}</strong></div><b>${Number.isFinite(item.price)?money(item.price):''}<small>${item.unit ? '/'+escape(item.unit):''}</small></b></div>
-      <details class="fb-listing-detail"><summary>Listing details ${item.quantity?'· '+escape(item.quantity):''}</summary><p>${escape(item.detail || item.title)}</p>${item.destination ? `<p>Route · ${escape(item.place)} → ${escape(item.destination)}</p>` : ''}${BuddyMedia.markup(item.video, 'Watch listing video')}${item.retail ? `<p><b>${escape(item.retail.shop)}</b> · Pickup · ${escape(item.retail.pickup)}, ${escape(item.place)}</p>` : ''}</details>
+      <details class="fb-listing-detail"><summary>Listing details ${item.quantity?'· '+escape(item.quantity):''}</summary><p>${escape(item.detail || item.title)}</p>${item.destination ? `<p>Route · ${escape(item.place)} → ${escape(item.destination)}</p>` : ''}${BuddyMedia.listing(item)}${item.retail ? `<p><b>${escape(item.retail.shop)}</b> · Pickup · ${escape(item.retail.pickup)}, ${escape(item.place)}</p>` : ''}</details>
       <div data-deal-panel></div>
       <div class="fb-messages" aria-label="Chat messages" role="log" aria-live="polite" tabindex="0"></div>
       <div class="fb-chat-bottom"><div class="fb-replies" aria-label="Quick replies">${chips.map((chip,i) => `<button type="button" data-reply="${i}">${escape(chip)}</button>`).join('')}</div>

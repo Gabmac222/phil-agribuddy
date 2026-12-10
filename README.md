@@ -33,9 +33,13 @@ In **Market → Retail Place**, look for tingi items by product, stall, or picku
 
 On the **Details** step of any post, choose **Add photo** and pick a JPEG, PNG or WebP. You can replace or remove it before publishing. Agri Buddy shares one JPEG per listing, up to 640 pixels on its longest side and 48 KiB. On a market or retail listing, tap **View photo** to download it. In device-only practice, photos stay on that device.
 
+Shared listings can include one uploaded MP4 or WebM clip up to 750 KiB. Choose **Upload a video** on the **Details** step and review the filename before posting. For a larger video, enter a YouTube, Vimeo, or direct HTTPS video link. The app loads uploaded clips when a member opens the player.
+
 **Make a deal on Agri Buddy** is a 30-second market walkthrough available from the app and the landing page. Portrait and landscape cuts include English narration and captions. The video was recorded with two registered accounts on the local Firebase emulator. [Watch the app demo](https://phil-agribuddy.web.app/app/#film)
 
-Choose **Sign in → Register** to post, message members, and negotiate deals across devices. Enter a display name, municipality, role, email and password, then open the verification link in your email. **Forgot password?** sends a recovery link. A guest who registers keeps the same market identity. Use the role pill at the top to choose Farmer, Transporter, Buyer, Seller, or Investor. **Profile & market connection** sets the name and municipality other members see. **My listings** lets you mark an offer unavailable or make it available again.
+Choose **Sign in → Register** to post, message members, and negotiate deals across devices. Enter a display name, municipality, role, email and password, then open the verification link in your email. **Forgot password?** sends a recovery link. A guest who registers keeps the same market identity. Use the role pill at the top to choose Farmer, Logistics / Transporter, Buyer, Seller, Investor, or Observer / Student. **Profile & market connection** sets the name and municipality other members see. **My listings** lets you mark an offer unavailable or make it available again.
+
+**Observer / Student** gives visitors a read-only view of the market and community, with access to prices, advisories, and tutorials.
 
 To try a real exchange, use the APK on one device and a separate browser profile or another phone for the buyer. Choose **Shared Agri Buddy market** on both. Post a crop from the first device, open that listing on the second, and tap **Chat / Tawad**. Replies arrive in the seller’s **Chat** tab. Switching roles on one installation keeps the same account. Registered members can sign back in after clearing storage. A guest must register before clearing storage to retain access to their account.
 
@@ -59,7 +63,17 @@ Choose **Buyer → Post buying request** and enter “need bigas yung 60 per kil
 
 Quick fill works on the phone using a bundled Taglish crop dictionary. Connected clients can refresh the dictionary from the [GitHub Pages crop API](https://gabmac222.github.io/phil-agribuddy/api/v1/crops.json). A public GET returns version 1 and a list of crop names and aliases. The typed request stays on the device during parsing. This feature requires no model account, secret key, or inference budget.
 
-Delivery operators buying crops can choose **Transporter**, browse **Find farm listings**, or post a buying request. Farmers see those requests under **Find crop buyers**. Both parties can agree on pickup in Tawaran.
+### Arrange and track farm hauling
+
+Farmers can choose **Request hauling** from the market. In **Logistics / Transporter** mode, choose **Offer hauling**, **Find hauling requests**, or **Track deliveries**. Hauling listings show a pickup municipality and destination.
+
+After a hauling deal is accepted in Tawaran, the transporter can record **Scheduled → Picked up → In transit → Delivered**. Both members see the latest milestone in the conversation. For a farmer's hauling request, the responder uses **Logistics / Transporter** mode to record progress. These are manual updates in the shared market.
+
+### Check member rank or request Farm Pro
+
+Open **Your account** for your member rank and the requirements for the next tier. **Rank & ratings** on a listing shows the owner's rank. Levels are Seedling, Community Grower (at least three ratings averaging 4.0), and Harvest Leader (at least ten ratings averaging 4.5). Ratings come from registered buyers with an accepted deal and count once per buyer.
+
+Registered farmers can request **Farm Pro** in **Your account**. The optional plan provides a private summary of available and unavailable listings. The request is free. Before enabling access, agree on pricing and payment arrangements outside the app. An administrator can activate a request by setting `status` to `active` on the farmer's private `farmbookProPlans/{uid}` document. Basic marketplace features are free.
 
 ### Check a deal before replying
 
@@ -80,7 +94,7 @@ Agri Buddy 0.4.1 bundles rankings from **DeepSeek V4.1 Flash**. The hosted maint
 
 ## Shared Firebase project
 
-Agri Buddy is free to use for all roles. The new Firebase project is **phil-agribuddy**, using the same database structure and access rules as the previous project. The APK and web client are configured for project ID **phil-agribuddy**. Its Firestore database is in Singapore (`asia-southeast1`). The configured Firebase Authentication providers support both guest and email/password sign-in. A private, owner-readable profile holds the registered member’s display name, municipality and role. Listings and conversations identify their owner by Firebase UID. Members can read shared listings. Only the listing owner can change availability, and only the two conversation participants can read or send messages in their thread. The rule source is in `backend/firestore.rules`. The root `firebase.json` references the Firestore rules and configures both sign-in providers. The local `farmbook/backend-config.js` contains the Firebase web client configuration used for this build. If moving the project through Git, restore that ignored file from Firebase Console → Project settings → Your apps, assigning the web configuration object to `window.FarmbookFirebaseConfig`. The local config can set `enabled: false` to keep device mode available while Firebase rules and providers are awaiting deployment.
+The APK and web client are configured for Firebase project ID **phil-agribuddy**. Its Firestore database is in Singapore (`asia-southeast1`). The configured Firebase Authentication providers support both guest and email/password sign-in. A private, owner-readable profile holds the registered member’s display name, municipality and role. Listings and conversations identify their owner by Firebase UID. Members can read shared listings. Only the listing owner can change availability, and only the two conversation participants can read or send messages in their thread. The rule source is in `backend/firestore.rules`. The root `firebase.json` references the Firestore rules and configures both sign-in providers. The local `farmbook/backend-config.js` contains the Firebase web client configuration used for this build. If moving the project through Git, restore that ignored file from Firebase Console → Project settings → Your apps, assigning the web configuration object to `window.FarmbookFirebaseConfig`. The local config can set `enabled: false` to keep device mode available while Firebase rules and providers are awaiting deployment.
 
 ### Listing photos on the free plan
 

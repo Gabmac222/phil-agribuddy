@@ -38,6 +38,10 @@
 .buddy-tutorials { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 12px; }
 .buddy-tutorials img { display: block; max-width: 100%; width: 100%; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
 .buddy-comment { border-top: 1px solid var(--line); padding-top: 10px; }
+.buddy-member-rank { display: grid; gap: 3px; color: var(--muted); font-size: .9rem; }
+.buddy-member-rank strong { color: var(--green); font-size: 1.08rem; }
+.buddy-member-rank small { font-size: .85rem; }
+.buddy-panel .buddy-member-rank { margin: 0 0 8px; }
 .fb-message .buddy-video { color: inherit; }
 .fb-message .buddy-video a { color: inherit; }
 .buddy-cart-row { padding: .65rem 0; border-top: 1px solid var(--line); }
@@ -59,3 +63,10 @@
 }
 .buddy-deal { margin: 0 0 8px; max-height: 44vh; overflow-y: auto; }
 .buddy-deal .buddy-form { padding: 8px 0; }
+.buddy-delivery { border-top: 1px solid var(--line); margin-bottom: .7rem; padding-top: .65rem; }
+.buddy-delivery h3 { margin: 0; font-size: .9rem; color: var(--ink); }
+.buddy-delivery ol { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: .45rem 0; padding: 0; }
+.buddy-delivery li { padding: .25rem .5rem; border: 1px solid var(--line); border-radius: 999px; }
+.buddy-delivery li.completed { background: #eef4e7; color: var(--green); }
+.buddy-delivery li[aria-current="step"] { background: var(--green); color: white; border-color: var(--green); font-weight: 700; }
+.buddy-cart-row [data-basket-chat][hidden] { display: none; }

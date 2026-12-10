@@ -110,6 +110,27 @@
     else display(read(key, []));
   }
 
+  const memberRanks = [
+    {name:'Harvest Leader', minReviews:10, minRating:4.5},
+    {name:'Community Grower', minReviews:3, minRating:4},
+    {name:'Seedling', minReviews:0, minRating:0}
+  ];
+
+  function rankMarkup(rows, showProgress = false) {
+    const count = rows.length;
+    const stars = rows.reduce((sum, row) => sum + row.stars, 0);
+    const index = memberRanks.findIndex(rank => count >= rank.minReviews && stars >= rank.minRating * count);
+    const rank = memberRanks[index];
+    const next = memberRanks[index - 1];
+    const average = count ? (Math.floor(stars * 100 / count) / 100).toFixed(2).replace(/0$/, '') : '';
+    const reviews = count ? `${average} / 5 from ${count} rating${count === 1 ? '' : 's'}` : 'No ratings yet';
+    const progress = next
+      ? `${next.name} requires ${next.minReviews} ratings and an average of ${next.minRating.toFixed(1)} / 5.`
+      : 'You’ve reached the highest rank.';
+    return `<div class="buddy-member-rank"><strong>${rank.name}</strong><span>${reviews}</span>
+      ${showProgress ? `<small>${progress} Buyers can rate you after an accepted deal.</small>` : ''}</div>`;
+  }
+
   function reviews(item) {
     const h = api.escape;
     const shared = Boolean(item.ownerUid);
@@ -117,7 +138,7 @@
     const key = 'reviews.' + item.person;
     const thread = api.threads().find(row => row.ownerUid === item.ownerUid && row.buyerUid === uid && row.deal?.status === 'accepted');
     const canRate = writable() && !api.isMine(item) && (shared ? thread && api.session().account?.isAnonymous === false : !api.shared());
-    api.modal(item.role === 'Farmer' ? 'Farmer ratings' : 'Member ratings', `<div class="buddy-panel"><h3>${h(item.person)}</h3><p data-buddy-rating aria-live="polite">Loading ratings…</p>
+    api.modal(item.role === 'Farmer' ? 'Farmer rank &amp; ratings' : 'Member rank &amp; ratings', `<div class="buddy-panel"><h3>${h(item.person)}</h3><div data-buddy-rating aria-live="polite">Loading ratings…</div>
       <small>${shared ? 'Buyers can rate a member after both parties agree to a deal. One review per account.' : 'Practice ratings are stored on this device.'}</small>
       ${canRate ? `<form class="buddy-form"><label>Your rating<select required name="stars">${[5,4,3,2,1].map(n => `<option value="${n}">${n} / 5</option>`).join('')}</select></label>
       <label>Review (optional)<textarea rows="2" maxlength="500" name="body"></textarea></label><button type="submit" class="fb-primary">Save rating</button></form>` : ''}
@@ -126,11 +147,7 @@
     const form = root.querySelector('form');
     let populated = false;
     function display(rows) {
-      const average = rows.length ? rows.reduce((sum, row) => sum + row.stars, 0) / rows.length : 0;
-      const rank = rows.length >= 10 && average >= 4.5 ? 'Harvest Leader' :
-        rows.length >= 3 && average >= 4 ? 'Community Grower' : 'Seedling';
-      root.querySelector('[data-buddy-rating]').textContent = rows.length ?
-        `★ ${average.toFixed(1)} / 5 · ${rows.length} rating${rows.length === 1 ? '' : 's'} · ${rank}` : 'Seedling · No ratings yet';
+      root.querySelector('[data-buddy-rating]').innerHTML = rankMarkup(rows);
       root.querySelector('[data-buddy-reviews]').innerHTML = rows.slice().sort(byNewest).map(row =>
         `<div class="buddy-comment"><strong>${h(row.name)} · ${row.stars}/5</strong>${row.body ? `<p>${h(row.body)}</p>` : ''}</div>`).join('');
       if (form && !populated) {
@@ -170,24 +187,35 @@
   function openBasket() {
     const h = api.escape;
     const items = basket();
+    const canMessage = (item, quantity) => item && !item.closed && !api.observer()
+      && Number.isFinite(quantity) && quantity > 0 && quantity <= Number.parseFloat(item.quantity);
     api.modal('Retail basket', `<div class="buddy-panel"><p>Review quantities and send each seller a pickup request in chat.</p>
       ${Object.keys(items).length ? Object.entries(items).map(([id, value]) => {
         const item = api.listings().find(row => row.id === id);
-        const ready = item && !item.closed && !api.observer() && value <= Number.parseFloat(item.quantity);
+        const ready = canMessage(item, value);
         const step = item?.unit === 'kg' ? '0.01' : '1';
         return `<div class="buddy-cart-row"><strong>${h(item?.title || 'Unavailable listing')}</strong>
           ${item && !item.closed ? `<p>${api.money(item.price)} / ${h(item.unit)} · ${h(item.quantity)} available</p>
           <label>Quantity<input aria-label="Quantity for ${h(item.title)}" data-basket-qty="${h(id)}" type="number" min="${step}" max="${Number.parseFloat(item.quantity)}" step="${step}" value="${h(value)}"></label>
-          <p>Estimated total · ${api.money(item.price * value)}</p>` : ''}
-          <div class="buddy-actions">${ready ? outline('Message seller', `data-basket-chat="${h(id)}"`) : ''}${outline('Remove', `data-basket-remove="${h(id)}"`)}</div></div>`;
+          <p>Estimated total · <span data-basket-total>${api.money(item.price * value)}</span></p>` : ''}
+          <div class="buddy-actions">${outline('Message seller', `data-basket-chat="${h(id)}" ${ready ? '' : 'hidden'}`)}${outline('Remove', `data-basket-remove="${h(id)}"`)}</div></div>`;
       }).join('') : '<p>Your basket is empty. Add something from Retail Place.</p>'}</div>`);
     const root = modalRoot();
     root.querySelectorAll('[data-basket-qty]').forEach(input => input.onchange = () => {
       if (!input.reportValidity() || !input.value) { input.value = items[input.dataset.basketQty]; return; }
-      write('basket', {...items, [input.dataset.basketQty]:Number(input.value)});
       const id = input.dataset.basketQty;
-      openBasket();
-      [...root.querySelectorAll('[data-basket-qty]')].find(field => field.dataset.basketQty === id)?.focus();
+      const quantity = Number(input.value);
+      try { write('basket', {...items, [id]:quantity}); }
+      catch {
+        input.value = items[id];
+        api.toast('Could not save your basket on this device.');
+        return;
+      }
+      items[id] = quantity;
+      const item = api.listings().find(row => row.id === id);
+      const basketRow = input.closest('.buddy-cart-row');
+      if (item) basketRow.querySelector('[data-basket-total]').textContent = api.money(item.price * quantity);
+      basketRow.querySelector('[data-basket-chat]').hidden = !canMessage(item,quantity);
     });
     root.querySelectorAll('[data-basket-remove]').forEach(button => button.onclick = () => {
       delete items[button.dataset.basketRemove]; write('basket', items); updateBasket(); openBasket();
@@ -195,7 +223,7 @@
     root.querySelectorAll('[data-basket-chat]').forEach(button => button.onclick = () => {
       const id = button.dataset.basketChat;
       const item = api.listings().find(row => row.id === id && !row.closed);
-      if (!item || Number.parseFloat(item.quantity) < items[id]) { openBasket(); return; }
+      if (!canMessage(item,items[id])) { openBasket(); return; }
       root.close();
       api.chat(item, `Kumusta! I’d like ${items[id]} × ${item.unit} of ${item.title}. Is it available for pickup?`);
     });
@@ -210,8 +238,8 @@
     main().innerHTML = `<section class="buddy-screen">${header('How to use Agri Buddy','Follow the steps or play each GIF walkthrough.')}
       <div class="buddy-tutorials">${lessons.map(([id,title,copy]) =>
         `<article class="buddy-panel"><h2>${title}</h2><p>${copy}</p><details data-tutorial="${id}"><summary>Play GIF</summary></details></article>`).join('')}</div>
-      <article class="buddy-panel"><h2>Member ranks</h2><p>Seedling is the starting rank. Community Grower requires 3 ratings and an average of 4.0 or higher. Harvest Leader requires 10 ratings and an average of 4.5 or higher.</p></article>
-      <article class="buddy-panel"><h2>Free to use</h2><p>Agri Buddy charges no fees for accounts, listings, chats, or any other app feature.</p></article>
+      <article class="buddy-panel"><h2>Member ranks</h2><p>Check your rank in Your account. Shared market ranks use ratings from buyers after an accepted deal. Seedling is the starting rank. Community Grower requires 3 ratings and an average of 4.0 or higher. Harvest Leader requires 10 ratings and an average of 4.5 or higher.</p></article>
+      <article class="buddy-panel"><h2>Free market access</h2><p>Basic market features are free. Farmers can request access to the optional Farm Pro plan in Your account.</p></article>
       <button class="outline" data-act="film">Watch the market demo</button></section>`;
     main().querySelectorAll('[data-tutorial]').forEach(panel => panel.ontoggle = () => {
       panel.querySelector('img')?.remove();
@@ -229,6 +257,6 @@
       modalRoot().addEventListener('close', () => { if (!modalRoot().open) stopDialog(); });
       updateBasket();
     },
-    community, stopFeed, stopDialog, guides, reviews, addToBasket, updateBasket, video
+    community, stopFeed, stopDialog, guides, reviews, rankMarkup, addToBasket, updateBasket, video
   };
 })();
